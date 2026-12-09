@@ -106,18 +106,9 @@ func waitForPastedPGPath(ask func(string) string) {
 			continue
 		}
 		if info, err := os.Stat(p); err == nil && info.IsDir() {
-			if hasPSQL(p) {
-				prependPath(p)
-				fmt.Println("found psql in", p)
-				break
-			}
-			matches, _ := filepath.Glob(filepath.Join(p, "*", "bin"))
-			for _, m := range matches {
-				if hasPSQL(m) {
-					prependPath(m)
-				}
-			}
-			if havePSQL() {
+			if d := findPSQLDir(p); d != "" {
+				prependPath(d)
+				fmt.Println("found psql in", d)
 				break
 			}
 		}
@@ -132,15 +123,23 @@ func runWithProgress(label string, cmd *exec.Cmd) error {
 	go func() { done <- cmd.Wait() }()
 	tick := time.NewTicker(150 * time.Millisecond)
 	defer tick.Stop()
-	n := 0
+	start := time.Now()
 	for {
 		select {
 		case err := <-done:
-			fmt.Printf("\r%s [####################] 100%%\n", label)
+			if err != nil {
+				fmt.Printf("\r%s failed: %v\n", label, err)
+			} else {
+				fmt.Printf("\r%s [####################] 100%% done\n", label)
+			}
 			return err
 		case <-tick.C:
-			n = (n + 1) % 20
-			fmt.Printf("\r%s [%s%s] %d%%", label, strings.Repeat("#", n), strings.Repeat("-", 20-n), n*5)
+			// Monotonic elapsed-based estimate, capped at 99 until the command exits.
+			pct := int(time.Since(start) / (300 * time.Millisecond))
+			if pct > 99 {
+				pct = 99
+			}
+			fmt.Printf("\r%s [%s%s] %d%%", label, strings.Repeat("#", pct/5), strings.Repeat("-", 20-pct/5), pct)
 		}
 	}
 }
@@ -178,12 +177,34 @@ func installPG(dir string) {
 func havePSQL() bool { _, err := exec.LookPath("psql"); return err == nil }
 
 func hasPSQL(dir string) bool {
-	name := "psql"
-	if runtime.GOOS == "windows" {
-		name = "psql.exe"
-	}
-	_, err := os.Stat(filepath.Join(dir, name))
+	_, err := os.Stat(filepath.Join(dir, psqlName()))
 	return err == nil
+}
+
+func psqlName() string {
+	if runtime.GOOS == "windows" {
+		return "psql.exe"
+	}
+	return "psql"
+}
+
+// findPSQLDir walks a pasted/extracted PostgreSQL root and returns the folder
+// containing psql (handles layouts like pgsql/bin, PostgreSQL/17/bin, ...).
+func findPSQLDir(root string) string {
+	best := ""
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info.IsDir() && strings.EqualFold(info.Name(), "bin") && hasPSQL(path) {
+			best = path
+		}
+		if !info.IsDir() && strings.EqualFold(info.Name(), psqlName()) {
+			best = filepath.Dir(path)
+		}
+		return nil
+	})
+	return best
 }
 
 func prependPath(dir string) {
