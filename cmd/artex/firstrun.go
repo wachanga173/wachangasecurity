@@ -10,14 +10,16 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/wachanga173/wachangasecurity/config"
 )
 
 // serveFirstRun is the terminal-only zero-config flow. It lets the user paste an
-// existing PostgreSQL bin folder or installer path, or choose a folder and press
-// y to install via the OS package manager. It saves config.json next to the exe
-// (0600) and returns so run() can continue normally.
+// existing PostgreSQL bin folder / installer path / install folder, shows a
+// progress bar while the package manager runs, waits for a pasted extracted
+// folder after a manual download, saves config.json next to the exe (0600), and
+// returns so run() can continue normally.
 func serveFirstRun(addr string) int {
 	in := bufio.NewReader(os.Stdin)
 	ask := func(prompt string) string {
@@ -28,7 +30,6 @@ func serveFirstRun(addr string) int {
 	yes := func(prompt string) bool {
 		return strings.EqualFold(ask(prompt+" [y/N]: "), "y")
 	}
-	waitEnter := func(msg string) { ask(msg + " Press Enter when done.") }
 
 	fmt.Printf("\nWACHANGA first-run setup (terminal) — no config.json / WACHANGA_PG_DSN found.\n")
 	reportDetection()
@@ -39,7 +40,7 @@ func serveFirstRun(addr string) int {
 	}
 
 	defDir := filepath.Join(config.BaseDir(), "pg")
-	p := ask(fmt.Sprintf("Paste existing PostgreSQL 'bin' folder or installer file, or a folder to install into [default %s]: ", defDir))
+	p := ask(fmt.Sprintf("Paste existing PostgreSQL 'bin' folder, installer file, or install folder [default %s]: ", defDir))
 	if p == "" {
 		p = defDir
 	}
@@ -49,24 +50,21 @@ func serveFirstRun(addr string) int {
 				prependPath(p)
 				fmt.Println("using existing PostgreSQL bin folder:", p)
 			} else {
-				fmt.Println("folder has no psql; will use it as install target:", p)
+				fmt.Println("folder has no psql; using it as install target:", p)
 			}
 		} else {
-			// A downloaded installer file: run/open it and wait for completion.
 			runInstaller(p)
-			waitEnter("Finish the PostgreSQL installer")
+			ask("Finish the installer, then press Enter.")
 		}
 	} else {
 		_ = os.MkdirAll(p, 0o755)
 		fmt.Println("created install folder:", p)
 	}
 
-	if !havePSQL() && yes("Download/install PostgreSQL now into that folder") {
+	if !havePSQL() && yes("Download/install PostgreSQL now") {
 		installPG(p)
 		if !havePSQL() {
-			// Fallback: open the official page and let the user install manually.
-			openURL(pgDownloadURL())
-			waitEnter("Install PostgreSQL from the opened page")
+			waitForPastedPGPath(ask)
 		}
 		prependCommonPGPaths()
 		reportDetection()
@@ -89,13 +87,92 @@ func serveFirstRun(addr string) int {
 	if dbn == "" {
 		dbn = "wachanga"
 	}
-	port, ssl := 5432, "disable" // local defaults; DSN overrides
+	port, ssl := 5432, "disable"
 
 	saveConfig(config.Config{Database: config.Database{
 		Host: host, Port: port, User: user, Password: pass, DBName: dbn, SSLMode: ssl,
 	}})
 	fmt.Printf("\nSaved config.json next to the executable. Starting WACHANGA normally on %s (or relaunch via start script).\n\n", addr)
 	return 0
+}
+
+// waitForPastedPGPath opens the official page, then keeps asking for the
+// extracted PostgreSQL folder until psql is detectable.
+func waitForPastedPGPath(ask func(string) string) {
+	openURL(pgDownloadURL())
+	for i := 0; i < 10 && !havePSQL(); i++ {
+		p := ask("Paste the extracted PostgreSQL folder path (parent or 'bin') after downloading: ")
+		if p == "" {
+			continue
+		}
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			if hasPSQL(p) {
+				prependPath(p)
+				fmt.Println("found psql in", p)
+				break
+			}
+			matches, _ := filepath.Glob(filepath.Join(p, "*", "bin"))
+			for _, m := range matches {
+				if hasPSQL(m) {
+					prependPath(m)
+				}
+			}
+			if havePSQL() {
+				break
+			}
+		}
+	}
+}
+
+func runWithProgress(label string, cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	tick := time.NewTicker(150 * time.Millisecond)
+	defer tick.Stop()
+	n := 0
+	for {
+		select {
+		case err := <-done:
+			fmt.Printf("\r%s [####################] 100%%\n", label)
+			return err
+		case <-tick.C:
+			n = (n + 1) % 20
+			fmt.Printf("\r%s [%s%s] %d%%", label, strings.Repeat("#", n), strings.Repeat("-", 20-n), n*5)
+		}
+	}
+}
+
+func installPG(dir string) {
+	switch runtime.GOOS {
+	case "windows":
+		if _, err := exec.LookPath("winget"); err == nil {
+			cmd := exec.Command("winget", "install", "-e", "--id", "PostgreSQL.PostgreSQL.17",
+				"--accept-source-agreements", "--accept-package-agreements", "--silent", "--location", dir)
+			if err := runWithProgress("winget PostgreSQL", cmd); err != nil {
+				fmt.Println("\nwinget failed:", err, "— falling back to official page")
+			}
+			return
+		}
+		fmt.Println("winget not found; opening official page")
+	case "darwin":
+		if _, err := exec.LookPath("brew"); err == nil {
+			_ = runWithProgress("brew install postgresql@17", exec.Command("brew", "install", "postgresql@17"))
+			_ = exec.Command("brew", "services", "start", "postgresql@17").Run()
+			return
+		}
+		fmt.Println("brew not found; opening official page")
+	default:
+		_ = runWithProgress("apt postgresql-common", exec.Command("sudo", "apt", "update"))
+		_ = runWithProgress("apt postgresql-common", exec.Command("sudo", "apt", "install", "-y", "postgresql-common"))
+		_ = exec.Command("sudo", "/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh").Run()
+		_ = runWithProgress("apt update", exec.Command("sudo", "apt", "update"))
+		_ = runWithProgress("apt install postgresql", exec.Command("sudo", "apt", "install", "-y", "postgresql"))
+		return
+	}
+	openURL(pgDownloadURL())
 }
 
 func havePSQL() bool { _, err := exec.LookPath("psql"); return err == nil }
@@ -137,8 +214,7 @@ func reportDetection() {
 func runInstaller(path string) {
 	fmt.Println("running installer:", path)
 	if runtime.GOOS == "windows" {
-		ext := strings.ToLower(filepath.Ext(path))
-		if ext == ".msi" {
+		if strings.ToLower(filepath.Ext(path)) == ".msi" {
 			_ = exec.Command("msiexec", "/i", path).Run()
 			return
 		}
@@ -169,34 +245,6 @@ func openURL(url string) {
 	default:
 		_ = exec.Command("xdg-open", url).Start()
 	}
-}
-
-func installPG(dir string) {
-	switch runtime.GOOS {
-	case "windows":
-		if _, err := exec.LookPath("winget"); err == nil {
-			fmt.Println("installing PostgreSQL via winget into", dir)
-			cmd := exec.Command("winget", "install", "--id", "PostgreSQL.PostgreSQL.17", "-e",
-				"--accept-source-agreements", "--accept-package-agreements", "--silent", "--location", dir)
-			if err := cmd.Run(); err != nil {
-				fmt.Println("winget failed:", err)
-			}
-			return
-		}
-		fmt.Println("winget not found; opening official download page")
-	case "darwin":
-		if _, err := exec.LookPath("brew"); err == nil {
-			fmt.Println("installing PostgreSQL via Homebrew")
-			_ = exec.Command("brew", "install", "postgresql@16").Run()
-			return
-		}
-		fmt.Println("brew not found; opening official download page")
-	default:
-		fmt.Println("installing PostgreSQL via apt (may ask for sudo)")
-		_ = exec.Command("sudo", "apt-get", "install", "-y", "postgresql").Run()
-		return
-	}
-	openURL(pgDownloadURL())
 }
 
 func saveConfig(c config.Config) {
