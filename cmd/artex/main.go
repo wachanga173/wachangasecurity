@@ -27,11 +27,12 @@ import (
 var version = "dev"
 
 const banner = `
-    _    ____ _____ _______  __
-   / \  |  _ \_   _| ____\ \/ /
-  / _ \ | |_) || | |  _|  \  /
- / ___ \|  _ < | | | |___ /  \
-/_/   \_\_| \_\|_| |_____/_/\_\
+██╗    ██╗ █████╗  ██████╗██╗  ██╗ █████╗ ███╗   ██╗ ██████╗  █████╗
+██║    ██║██╔══██╗██╔════╝██║  ██║██╔══██╗████╗  ██║██╔════╝ ██╔══██╗
+██║ █╗ ██║███████║██║     ███████║███████║██╔██╗ ██║██║  ███╗███████║
+██║███╗██║██╔══██║██║     ██╔══██║██╔══██║██║╚██╗██║██║   ██║██╔══██║
+╚███╔███╔╝██║  ██║╚██████╗██║  ██║██║  ██║██║ ╚████║╚██████╔╝██║  ██║
+ ╚══╝╚══╝ ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝
 `
 
 // printBanner writes the startup banner + version/runtime info to stdout.
@@ -88,6 +89,14 @@ func run() int {
 		log.Printf("[config] config file: %s", cfgPath)
 	} else {
 		log.Printf("[config] config file: %s (not found — will only try WACHANGA_PG_DSN env var)", cfgPath)
+	}
+
+	// Zero-config first run: if no PostgreSQL DSN/config exists, serve the WACHANGA
+	// setup UI so the user can download/point to PostgreSQL and save config.json,
+	// then relaunch. After it saves, fall through and start normally.
+	if _, _, err := config.PostgresDSN(); err != nil {
+		log.Printf("[first-run] no database config detected; starting WACHANGA setup UI on %s", *addr)
+		serveFirstRun(*addr)
 	}
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
