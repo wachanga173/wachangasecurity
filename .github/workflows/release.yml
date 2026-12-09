@@ -46,7 +46,7 @@ jobs:
         env:
           VERSION: ${{ github.ref_name }}
         run: |
-          mkdir -p artifacts checksums
+          mkdir -p artifacts
           name="wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}"
           CGO_ENABLED=0 GOOS=${{ matrix.os }} GOARCH=${{ matrix.arch }} \
             go build -trimpath \
@@ -55,17 +55,15 @@ jobs:
           # Fail the job if the binary does not really target this matrix cell.
           go version -m "artifacts/$name" | grep -q "GOOS=${{ matrix.os }}"
           go version -m "artifacts/$name" | grep -q "GOARCH=${{ matrix.arch }}"
-          # Per-target checksum file: a shared SHA256SUMS name would be clobbered
-          # by parallel matrix jobs uploading the same artifact path.
-          sha256sum "artifacts/$name" > "checksums/$name.sha256"
+          # Checksums are assembled once in the release job from the downloaded
+          # binaries, so parallel matrix jobs never clobber a shared SHA256SUMS.
+          sha256sum "artifacts/$name"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: wachanga-${{ matrix.os }}-${{ matrix.arch }}
-          path: |
-            artifacts/wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}
-            checksums/wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}.sha256
+          path: artifacts/wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}
           if-no-files-found: error
 
   release:
@@ -82,7 +80,7 @@ jobs:
       - name: Assemble SHA256SUMS
         run: |
           mkdir -p release
-          cat checksums/*.sha256 > release/SHA256SUMS
+          sha256sum artifacts/wachanga-* > release/SHA256SUMS
           test -s release/SHA256SUMS
 
       - name: Create Release
