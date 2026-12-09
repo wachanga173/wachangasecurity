@@ -1,10 +1,13 @@
 package main
 
 import (
+	"archive/zip"
 	"bufio"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,7 +28,9 @@ func serveFirstRun(addr string) int {
 	ask := func(prompt string) string {
 		fmt.Print(prompt)
 		s, _ := in.ReadString('\n')
-		return strings.TrimSpace(s)
+		// Windows Explorer "Copy as path" wraps paths in quotes; strip them so
+		// pasting "C:\...\pgsql\bin" works instead of looping on os.Stat.
+		return strings.Trim(strings.TrimSpace(s), "\"'")
 	}
 	yes := func(prompt string) bool {
 		return strings.EqualFold(ask(prompt+" [y/N]: "), "y")
@@ -147,6 +152,11 @@ func runWithProgress(label string, cmd *exec.Cmd) error {
 func installPG(dir string) {
 	switch runtime.GOOS {
 	case "windows":
+		// EDB often 403s winget's automated UA; try the portable zip first with a
+		// browser-like UA, then winget, then the manual page.
+		if downloadPGWindows(dir) {
+			return
+		}
 		if _, err := exec.LookPath("winget"); err == nil {
 			cmd := exec.Command("winget", "install", "-e", "--id", "PostgreSQL.PostgreSQL.17",
 				"--accept-source-agreements", "--accept-package-agreements", "--silent", "--location", dir)
@@ -266,6 +276,87 @@ func openURL(url string) {
 	default:
 		_ = exec.Command("xdg-open", url).Start()
 	}
+}
+
+// downloadPGWindows fetches the portable PostgreSQL zip with a browser UA
+// (avoids EDB 403 for winget) and extracts it under dir. Returns true on success.
+func downloadPGWindows(dir string) bool {
+	url := "https://get.enterprisedb.com/postgresql/postgresql-17.6-1-windows-x64-binaries.zip"
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		if resp != nil {
+			resp.Body.Close()
+		}
+		return false
+	}
+	defer resp.Body.Close()
+	tmp := filepath.Join(os.TempDir(), "pg-windows.zip")
+	f, err := os.Create(tmp)
+	if err != nil {
+		return false
+	}
+	total := resp.ContentLength
+	buf := make([]byte, 256*1024)
+	var got int64
+	start := time.Now()
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := f.Write(buf[:n]); werr != nil {
+				f.Close()
+				return false
+			}
+			got += int64(n)
+			if total > 0 {
+				pct := int(got * 100 / total)
+				fmt.Printf("\rpostgres zip [%s%s] %d%%", strings.Repeat("#", pct/5), strings.Repeat("-", 20-pct/5), pct)
+			} else {
+				fmt.Printf("\rpostgres zip %d MB", got/1024/1024)
+			}
+		}
+		if rerr != nil {
+			break
+		}
+	}
+	f.Close()
+	fmt.Printf("\rpostgres zip done in %s\n", time.Since(start).Round(time.Second))
+	zr, err := zip.OpenReader(tmp)
+	if err != nil {
+		return false
+	}
+	defer zr.Close()
+	_ = os.MkdirAll(dir, 0o755)
+	for _, zf := range zr.File {
+		dest := filepath.Join(dir, zf.Name)
+		if zf.FileInfo().IsDir() {
+			_ = os.MkdirAll(dest, 0o755)
+			continue
+		}
+		_ = os.MkdirAll(filepath.Dir(dest), 0o755)
+		rc, err := zf.Open()
+		if err != nil {
+			continue
+		}
+		out, err := os.Create(dest)
+		if err != nil {
+			rc.Close()
+			continue
+		}
+		_, _ = io.Copy(out, rc)
+		out.Close()
+		rc.Close()
+	}
+	os.Remove(tmp)
+	prependCommonPGPaths()
+	if d := findPSQLDir(dir); d != "" {
+		prependPath(d)
+	}
+	return havePSQL()
 }
 
 func saveConfig(c config.Config) {
