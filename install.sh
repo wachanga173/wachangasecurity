@@ -35,13 +35,16 @@ install_docker(){
   ensure_docker
   if [ ! -f .env ]; then
     cp .env.example .env 2>/dev/null || true
-    local pw key
-    pw="$(ask 'Postgres password (enter for random)' "$(rand)")"
-    key="$(ask 'ANTHROPIC_API_KEY (can be left empty, configure later in the UI)' '')"
+    local pw
+    # Use POSTGRES_PASSWORD from the environment if provided; otherwise generate one.
+    # It is written only to .env (chmod 600 below) and can be changed there later.
+    pw="${POSTGRES_PASSWORD:-$(rand)}"
     sed -i.bak "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|" .env
-    sed -i.bak "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=${key}|" .env
+    # Never prompt for LLM API keys during install; they are configured in the web UI.
+    sed -i.bak "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=|" .env
     rm -f .env.bak
-    ok "generated .env (POSTGRES_PASSWORD already set)"
+    chmod 600 .env 2>/dev/null || true
+    ok "generated .env (random POSTGRES_PASSWORD written to .env; change it there if desired; LLM API keys are set in the UI)"
   else
     info "reusing existing .env"
   fi

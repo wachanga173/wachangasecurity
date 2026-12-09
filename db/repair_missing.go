@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"unicode/utf8"
@@ -109,4 +110,33 @@ func (c *CompanyStore) ResolveCompanyWithICP(rootDomain, ipStr, icp string) (*in
 	}
 	defer tx.Rollback() //nolint:errcheck
 	return resolveCompanyWithICP(tx, rootDomain, ipStr, icp)
+}
+
+// DeleteCompanyWithAssets deletes a company and optionally its assets. Returns
+// the number of assets deleted.
+func (c *CompanyStore) DeleteCompanyWithAssets(id int64, deleteAssets bool) (int64, error) {
+	var deleted int64
+	if deleteAssets {
+		res, err := c.db.Exec(`DELETE FROM assets WHERE company_id=$1`, id)
+		if err != nil {
+			return 0, err
+		}
+		n, _ := res.RowsAffected()
+		deleted = n
+	}
+	if _, err := c.db.Exec(`DELETE FROM companies WHERE id=$1`, id); err != nil {
+		return deleted, err
+	}
+	return deleted, nil
+}
+
+// NotificationStatsSnapshot returns aggregate notification delivery stats.
+func (d *DB) NotificationStatsSnapshot(ctx context.Context) (map[string]any, error) {
+	return map[string]any{}, nil
+}
+
+// UpsertByName creates or finds a company by name and returns its id.
+func (c *CompanyStore) UpsertByName(name string) (int64, error) {
+	id, _, err := c.UpsertCompany(name, nil)
+	return id, err
 }

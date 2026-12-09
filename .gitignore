@@ -31,3 +31,6 @@ data/
 
 # Logs
 *.log
+
+# Local build error dumps
+build_errors*.txt

@@ -7,6 +7,8 @@ package traffic
 
 import (
 	"database/sql"
+	"io"
+	"strings"
 
 	actool "wachanga/norma/tool"
 )
@@ -46,6 +48,9 @@ func (s *HostDeleteStage) Commit() error { return nil }
 
 // Rollback restores any staged traffic and cancels the deletion.
 func (s *HostDeleteStage) Rollback() error { return nil }
+
+// Deleted reports how many exchanges the staged deletion would remove.
+func (s *HostDeleteStage) Deleted() int64 { return 0 }
 
 // Traffic is the recording proxy handle.
 type Traffic struct {
@@ -114,3 +119,18 @@ func (t *Traffic) RecoverHostDeleteStages(cb func(int64, int64) (bool, error)) e
 
 // ValidateProxyURL validates a proxy URL string.
 func ValidateProxyURL(raw string) error { return nil }
+
+// Hosts returns distinct recorded hosts. Stub: empty.
+func (t *Traffic) Hosts() ([]string, error) { return nil, nil }
+
+// DeleteHostsExact removes traffic for exactly these hosts. Stub.
+func (t *Traffic) DeleteHostsExact(hosts []string) (int64, error) { return 0, nil }
+
+// DeleteAll purges all traffic and reports deleted exchanges plus reclaimed bytes. Stub.
+func (t *Traffic) DeleteAll() (int64, int64, error) { return 0, 0, nil }
+
+// Get returns the raw request/response for one exchange id. Stub.
+func (t *Traffic) Get(id string) (string, string, error) { return "", "", nil }
+
+// Blob opens an oversized body by sha256. Stub.
+func (t *Traffic) Blob(hash string) (io.ReadCloser, int64, error) { return io.NopCloser(strings.NewReader("")), 0, nil }

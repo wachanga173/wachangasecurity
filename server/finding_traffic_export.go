@@ -74,12 +74,16 @@ func writeFindingsZipEntries(zw *zip.Writer, findings []*db.DBFinding, stage str
 					if seeker, ok := body.(io.Seeker); ok {
 						if _, err = seeker.Seek(0, io.SeekStart); err != nil {
 							return err
-					w, err = zw.Create(prefix + side + ".bin")
-					if err != nil {
-						return err
+						}
+						w, err = zw.Create(prefix + side + ".bin")
+						if err != nil {
+							return err
+						}
+						if _, err = io.Copy(w, body); err != nil {
+							return err
+						}
 					}
-					_, err = io.Copy(w, body)
-					return err
+					return nil
 				}(); err != nil {
 					return err
 				}
@@ -119,5 +123,3 @@ func buildFindingsEvidenceZip(path string, findings []*db.DBFinding, stage strin
 	}
 	return nil
 }
-						}
-					}

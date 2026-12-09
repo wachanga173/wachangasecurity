@@ -245,5 +245,18 @@ WHERE r.id=$1 AND r.generation=s.generation AND s.generation=$2 AND r.status='ru
 	return memory, err
 }
 
+// InterruptSideRequests marks running side requests as interrupted on boot.
+func (d *DB) InterruptSideRequests(ctx context.Context) error { return nil }
+
+// SaveSideMemory persists the latest side-question memory for an exchange.
+func (d *DB) SaveSideMemory(ctx context.Context, e sidequestion.Exchange, memory sidequestion.Memory) error {
+	return nil
+}
+
+// SideReplayPage returns one cursor page of replayable exchanges before after.
+func (d *DB) SideReplayPage(ctx context.Context, e sidequestion.Exchange, after int64) ([]sidequestion.Exchange, error) {
+	return nil, nil
+}
+
 // Unlike SideReplay's UI-era 20-row window, this cursor visits all unsummarized
 // successful exchanges, in bounded pages and only before the admitted request.

@@ -54,3 +54,21 @@ func (s *Store) WithBinding(ctx context.Context, findingID, bindingID int64, fn 
 func (s *Store) Binding(ctx context.Context, findingID, bindingID int64) (db.FindingTrafficBinding, error) {
 	return db.FindingTrafficBinding{}, errEvidenceNotImplemented
 }
+
+// RunGC periodically reclaims unreferenced evidence blobs. Stub: no-op.
+func (s *Store) RunGC(ctx context.Context) {}
+
+// StageFindingsExport writes the findings export package into stage. Stub: no-op.
+func (s *Store) StageFindingsExport(ctx context.Context, findings []*db.DBFinding, stage string, zip bool) error {
+	return nil
+}
+
+// Record implements agent.FindingRecorder. Stub: not wired to storage yet.
+func (s *Store) Record(ctx context.Context, in db.RecordFindingInput, refs []db.TrafficRef) (*db.RecordedFinding, error) {
+	return nil, errEvidenceNotImplemented
+}
+
+// WithInstalledSnapshots installs archived snapshots then runs fn. Stub: run fn.
+func (s *Store) WithInstalledSnapshots(ctx context.Context, snaps []db.TrafficEvidenceSnapshot, destDir string, fn func() error) error {
+	return fn()
+}
