@@ -4,6 +4,11 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
 
 jobs:
   build:
@@ -73,7 +78,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wachanga-${{ matrix.os }}-${{ matrix.arch }}
-          path: artifacts/wachanga-${{ github.ref_name#v }}-${{ matrix.os }}-${{ matrix.arch }}.zip
+          path: artifacts/*.zip
           if-no-files-found: error
 
   release:
