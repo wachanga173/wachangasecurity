@@ -1,123 +1,129 @@
 package main
 
 import (
+	"bufio"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/wachanga173/wachangasecurity/config"
 )
 
-// serveFirstRun starts the zero-config WACHANGA setup UI when no PostgreSQL
-// DSN/config exists. It writes config.json next to the executable and then
-// returns so the caller can start normally (the start script will relaunch).
+// serveFirstRun runs the zero-config terminal flow when no PostgreSQL DSN/config
+// exists. It guides the user in the console: pick/create the PostgreSQL folder,
+// optionally install via the OS package manager, enter connection details, save
+// config.json next to the executable, then return so run() can start normally.
 func serveFirstRun(addr string) int {
-	done := make(chan struct{})
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		psql, _ := exec.LookPath("psql")
-		pgctl, _ := exec.LookPath("pg_ctl")
-		docker := ""
-		if _, err := exec.LookPath("docker"); err == nil {
-			docker = "found"
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, page, psql != "", pgctl != "", docker != "", version, addr)
-	})
-	mux.HandleFunc("/save", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", 405)
-			return
-		}
-		_ = r.ParseForm()
-		get := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
-		cfg := config.Config{}
-		cfg.Database.DSN = get("dsn")
-		cfg.Database.Host = get("host")
-		if p := get("port"); p != "" {
-			if n, err := strconv.Atoi(p); err == nil {
-				cfg.Database.Port = n
-			}
-		}
-		cfg.Database.User = get("user")
-		cfg.Database.Password = get("password")
-		cfg.Database.DBName = get("dbname")
-		cfg.Database.SSLMode = get("sslmode")
-		if cfg.Database.SSLMode == "" {
-			cfg.Database.SSLMode = "disable"
-		}
-		if cfg.Database.DSN == "" && (cfg.Database.Host == "" || cfg.Database.DBName == "" || cfg.Database.User == "") {
-			http.Error(w, "provide either database DSN or host/user/dbname", 400)
-			return
-		}
-		path := filepath.Join(config.BaseDir(), "config.json")
-		b, _ := json.MarshalIndent(cfg, "", "  ")
-		if err := os.WriteFile(path, b, 0o600); err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintf(w, "Saved %s\nRelaunch WACHANGA now. (pg install dir: %s)\n", path, get("pgdir"))
-		select {
-		case <-done:
-		default:
-			close(done)
-		}
-	})
-	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			fmt.Fprintln(os.Stderr, "first-run server:", err)
-			os.Exit(1)
-		}
-	}()
+	in := bufio.NewReader(os.Stdin)
+	ask := func(prompt string) string {
+		fmt.Print(prompt)
+		s, _ := in.ReadString('\n')
+		return strings.TrimSpace(s)
+	}
+	yes := func(prompt string) bool {
+		return strings.EqualFold(ask(prompt+" [y/N]: "), "y")
+	}
 
-	// Make the setup UI impossible to miss in the console, and try to open a browser.
-	url := addr
-	if strings.HasPrefix(url, ":") {
-		url = "http://127.0.0.1" + url
-	} else if !strings.HasPrefix(url, "http") {
-		url = "http://" + url
+	fmt.Printf("\nWACHANGA first-run setup (terminal) — no config.json and no WACHANGA_PG_DSN found.\n")
+	psql, _ := exec.LookPath("psql")
+	pgctl, _ := exec.LookPath("pg_ctl")
+	docker, _ := exec.LookPath("docker")
+	fmt.Printf("detected: psql=%v pg_ctl=%v docker=%v\n\n", psql != "", pgctl != "", docker != "")
+
+	if dsn := ask("Already have PostgreSQL? Paste DSN here to use it directly (blank to configure fields): "); dsn != "" {
+		saveConfig(config.Config{Database: config.Database{DSN: dsn}})
+		return 0
 	}
-	fmt.Printf("\nWACHANGA first-run setup UI: %s\nOpen it in your browser: download PostgreSQL there, choose the install/data dir, enter DSN or host/port/user/password/dbname, then Save. This process will continue with the new config (or relaunch via start script).\n\n", url)
-	switch runtime.GOOS {
-	case "windows":
-		_ = exec.Command("cmd", "/c", "start", url).Start()
-	case "darwin":
-		_ = exec.Command("open", url).Start()
-	default:
-		_ = exec.Command("xdg-open", url).Start()
+
+	defDir := filepath.Join(config.BaseDir(), "pg")
+	pgdir := ask(fmt.Sprintf("Create/pick the folder where PostgreSQL will live [default %s]: ", defDir))
+	if pgdir == "" {
+		pgdir = defDir
 	}
-	<-done
-	_ = srv.Close()
+	if err := os.MkdirAll(pgdir, 0o755); err != nil {
+		fmt.Println("could not create folder:", err)
+	}
+	fmt.Println("Folder:", pgdir)
+
+	if psql == "" && yes("Download/install PostgreSQL now via the OS package manager into that folder") {
+		installPG(pgdir)
+		psql, _ = exec.LookPath("psql")
+		fmt.Printf("after install, psql found: %v\n", psql != "")
+	}
+
+	host := ask("database host [127.0.0.1]: ")
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	user := ask("database user [wachanga]: ")
+	if user == "" {
+		user = "wachanga"
+	}
+	pass := ask("database password (blank = generate random): ")
+	if pass == "" {
+		pass = randToken(24)
+		fmt.Println("generated random DB password (saved to config.json, mode 0600)")
+	}
+	dbn := ask("database name [wachanga]: ")
+	if dbn == "" {
+		dbn = "wachanga"
+	}
+	// Sensible local defaults; override via DSN if needed.
+	port, ssl := 5432, "disable"
+
+	saveConfig(config.Config{Database: config.Database{
+		Host: host, Port: port, User: user, Password: pass, DBName: dbn, SSLMode: ssl,
+	}})
+	fmt.Printf("\nSaved config.json next to the executable. Starting WACHANGA normally on %s (or relaunch via start script).\n\n", addr)
 	return 0
 }
 
-const page = `<!doctype html><meta charset=utf-8><title>WACHANGA setup</title>
-<style>body{font:14px system-ui;max-width:760px;margin:40px auto;padding:0 16px}input{width:100%%;margin:4px 0 12px;padding:8px}button{padding:10px 16px}</style>
-<h1>WACHANGA first run</h1>
-<p>Version %s · setup UI on %s</p>
-<p>psql found: %v · pg_ctl found: %v · docker found: %v</p>
-<p>Download PostgreSQL manually if needed:
-<a href="https://www.postgresql.org/download/windows/">Windows</a> ·
-<a href="https://www.postgresql.org/download/macosx/">macOS</a> ·
-<a href="https://www.postgresql.org/download/linux/">Linux</a> ·
-<a href="https://hub.docker.com/_/postgres">Docker image</a></p>
-<form method=post action=/save>
-<label>PostgreSQL install/data dir (where you downloaded it): <input name=pgdir placeholder="C:\Program Files\PostgreSQL\17 or ./pgdata"></label>
-<label>DSN (optional, overrides fields): <input name=dsn placeholder="postgres://user:pass@127.0.0.1:5432/wachanga?sslmode=disable"></label>
-<label>host <input name=host value=127.0.0.1></label>
-<label>port <input name=port value=5432></label>
-<label>user <input name=user value=wachanga></label>
-<label>password <input name=password type=password></label>
-<label>dbname <input name=dbname value=wachanga></label>
-<label>sslmode <input name=sslmode value=disable></label>
-<button>Save config and finish</button>
-</form>`
+func saveConfig(c config.Config) {
+	path := filepath.Join(config.BaseDir(), "config.json")
+	b, _ := json.MarshalIndent(c, "", "  ")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		fmt.Println("failed to write config.json:", err)
+		os.Exit(1)
+	}
+	fmt.Println("wrote", path)
+}
+
+func randToken(n int) string {
+	const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	for i := range b {
+		b[i] = letters[int(b[i])%len(letters)]
+	}
+	return string(b)
+}
+
+func installPG(dir string) {
+	switch runtime.GOOS {
+	case "windows":
+		if _, err := exec.LookPath("winget"); err == nil {
+			fmt.Println("installing PostgreSQL via winget into", dir)
+			_ = exec.Command("winget", "install", "--id", "PostgreSQL.PostgreSQL.17", "-e",
+				"--accept-source-agreements", "--accept-package-agreements", "--location", dir).Run()
+			return
+		}
+		fmt.Println("winget not found; download manually: https://www.postgresql.org/download/windows/")
+	case "darwin":
+		if _, err := exec.LookPath("brew"); err == nil {
+			fmt.Println("installing PostgreSQL via Homebrew")
+			_ = exec.Command("brew", "install", "postgresql@16").Run()
+			return
+		}
+		fmt.Println("brew not found; download manually: https://www.postgresql.org/download/macosx/")
+	default:
+		fmt.Println("installing PostgreSQL via apt (may ask for sudo)")
+		_ = exec.Command("sudo", "apt-get", "install", "-y", "postgresql").Run()
+	}
+}
