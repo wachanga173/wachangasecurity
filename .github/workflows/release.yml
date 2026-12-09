@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux,   arch: amd64, exe: "" }
+          - { os: linux,   arch: arm64, exe: "" }
+          - { os: darwin,  arch: amd64, exe: "" }
+          - { os: darwin,  arch: arm64, exe: "" }
+          - { os: windows, arch: amd64, exe: ".exe" }
+          - { os: windows, arch: arm64, exe: ".exe" }
+    steps:
+      # The repository is SHA-256; the runner git must be initialized with
+      # sha256 before actions/checkout runs `git init`, otherwise fetch fails
+      # with: fatal: mismatched algorithms: client sha1; server sha256
+      - name: Configure runner git for SHA-256 repo
+        run: |
+          git config --global init.defaultObjectFormat sha256
+          git config --global extensions.objectformat sha256 || true
+
+      - uses: actions/checkout@v4
+        with:
+          # For tag pushes, check out the tag ref itself instead of letting
+          # checkout fetch the tag's commit SHA (GitHub rejects SHA-want fetches
+          # for commits that are only reachable from the tag). Keep it shallow:
+          # fetch-depth 0 makes the runner fetch all refs and hit
+          # "mismatched algorithms: client sha1; server sha256".
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Build wachanga
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir -p artifacts
+          name="wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}"
+          CGO_ENABLED=0 GOOS=${{ matrix.os }} GOARCH=${{ matrix.arch }} \
+            go build -trimpath \
+              -ldflags "-s -w -buildid= -X main.version=${VERSION#v}" \
+              -o "artifacts/$name" ./cmd/artex
+          sha256sum "artifacts/$name" >> artifacts/SHA256SUMS
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wachanga-${{ matrix.os }}-${{ matrix.arch }}
+          path: |
+            artifacts/wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}
+            artifacts/SHA256SUMS
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          files: |
+            artifacts/wachanga-*
+            artifacts/SHA256SUMS
+          draft: false
+          prerelease: false

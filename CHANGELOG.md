@@ -1,0 +1,159 @@
+# Changelog
+
+All notable changes to WACHANGA are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [0.3.17] - 2026-12-09
+
+### Release
+
+#### Fixed
+
+- Re-release of 0.3.16 as 0.3.17: the first `v0.3.16` tag failed in `actions/checkout` because checkout fetched the tag commit by SHA (`+a2e5fe…:refs/tags/v0.3.16`) and GitHub rejected the SHA want. The release workflow now checks out `ref: ${{ github.ref }}` with `fetch-depth: 0`, and tags must be lightweight tags on a commit already pushed to a branch. No functional changes.
+
+## [0.3.16] - 2026-12-08
+
+Continues versioning from the upstream project this repo was cloned from: the previous repo stopped at 0.3.15, so this repo's first release line continues as 0.3.16 instead of restarting at 0.1.
+
+### Release
+
+#### Changed
+
+- **Release workflow now builds every supported OS/arch**: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `windows/amd64`, and `windows/arm64`, each as a trimmed static binary with the tag version injected via `-ldflags -X main.version`, plus `SHA256SUMS`.
+- **Local release builder matches CI**: `./build.sh --release` uses the same target matrix and packages zips + `SHA256SUMS`.
+- **Build path fixed to the actual main package**: `./cmd/artex` (the binary is still named `wachanga`).
+
+### Localization
+
+#### Changed
+
+- **Full English pass with a strict checker**: `translate_all.py` now fails on any remaining Han character, including Han hidden as `\uXXXX`/`0xXXXX` code-point escapes; it excludes vendored `scope-sentry/` by default and can audit it explicitly with `--include-scope-sentry`.
+
+### Branding
+
+#### Changed
+
+- **Logo refresh**: `assets/logo.svg` updated to the portfolio-derived purple mark used by the web app, as a compact header lockup.
+
+## [0.3.15] - 2026-10-07
+
+### Interception
+
+#### Added
+
+- **New built-in interception rule "Delete-type interface path"**: Previously built-in HTTP destructive rules only matched DELETE **method**, while many applications' delete interfaces use GET/POST, e.g. `curl 'http://t/api/user/delete?id=1'` would actually delete target data. Added a `deny` rule covering `/delete /del /remove /unlink /erase /destroy` (verb must be followed by delimiter; `/delivery`, `/details`, `/delta` won't false-positive). Existing instances get it on upgrade; can be disabled or deleted under **System → Command Interception**.
+- **Model fallback approval token consumption viewable separately**: Approval calls previously had no independent metering attribution, cost could only be guessed. Now it's metered separately; under **System → Command Interception** → "Model Fallback Approval" switch, a new usage card adds — call count, input, output, cache read/write five cumulative statistics, plus a mini bar chart of daily consumption for nearly 30 days.
+
+### Vulnerability Push
+
+#### Added
+
+- **Vulnerability discovery supports push to IM**: New **System → Notification Push** page can push scan discoveries to **DingTalk, Feishu, WeCom, Generic Webhook, Telegram, Email** six channels. Same type can configure any number of instances, each instance independently sets enable/stop, rate limit, and filter rules.
+- **Push timing in real-time and digest modes**: Real-time mode sends each hit immediately; digest mode merges into one message per global cycle (default 30 minutes), header gives new count and severity distribution. To do "high danger real-time, rest digest" just configure two channels separately.
+- **Filter rules support four dimensions**: Minimum severity level, limit task/asset scope, vulnerability type keyword inclusion and exclusion (exclusion takes priority), whether to receive disposition status changes (default off). Message carries "View Details" button, target address from global "Callback Address" configuration, leave blank to not show button.
+- **Delivery history and manual resend**: List each delivery's status, retry count, failure reason, and channel; filter by channel and status; failed items can be one-click resent (resend clears retry count).
+- **Channel credential masked display**: Webhook address, signing key, Bot Token, SMTP password etc. only show masked values with tail hints; submission returns original as-is means "don't modify", clearing input deletes that field.
+
+#### Fixed
+
+> This section is conclusions from a security audit after the initial feature version completed; each item reproduced first, then fixed, then regression test added.
+
+- **Fixed mask bypass via "change target address, keep credentials" (Critical)**: Config merge retained original values for "unmentioned keys" on all keys; so only change address, avoid mentioning credentials, server would send real credentials from library to arbitrary address, completely silently. Now once target address changes, every credential field must explicitly state — give new value, or explicitly leave empty to indicate no longer needed.
+- **Fixed markdown channels zero escaping of untrusted content**: Vulnerability title and summary come from model output, asset URL from scan results; constructed title renders as clickable external link in DingTalk / WeCom / Feishu, image syntax rendered by client fetches and leaks reader IP. Now unified single-line + markdown meta-character escaping, escaping occurs at each channel's render outlet not shared title function.
+- **Fixed delivery address SSRF surface**: Previously loopback, intranet and cloud metadata addresses all deliverable, and failure response first 200 bytes flow into `last_error` and delivery history display, constituting a half-blind read primitive. Now defend at **dialing stage**, covers DNS rebinding, refuses cross-host redirection; loopback and link-local addresses require explicit `WACHANGA_NOTIFY_ALLOW_LOCAL=1`, RFC1918 private network still allowed (internal self-built SMTP relay common).
+- **Fixed push credential leak via error messages**: DingTalk's `access_token`, WeCom's `key`, Telegram's bot token all in URL, and on delivery failure complete URL flows into `last_error`, delivery history, server logs, frontend hints four places. Now uniformly desensitized, only preserve `scheme://host` and underlying reason.
+- **Fixed digest message truncated then entire batch marked delivered causing silent loss**: Truncated vulnerabilities neither in message nor failure list, delivery history shows success. Now changed to package **whole message**, only mark those loaded into this message, rest return to queue for next send without consuming retry count, message header writes how many more continue in next message.
+- **Fixed lowest severity threshold typo causing filter silent failure**: `min_severity` written as `hgih` etc. typo, unknown level order defaults to 0, determination degenerates to always true, user thinks only collect high danger, actually all vulnerabilities poured into group. Now validate values on write path and list optional values.
+- **Fixed `rate_per_min = 0` (no rate limit) unreachable**: Write layer silently changed explicit 0 to default value, operator thought rate limit disabled but actually still throttled. Default value moved to interface layer when field absent.
+- **Fixed digest channel completely bypassing token bucket**: `rate_per_min` previously had no effect on digest mode. Now claimed count simultaneously subject to current round quota and memory ceiling.
+- **Fixed failure disposition judged by whole batch max attempts, letting old deliveries drag new deliveries**: A delivery retried twice would drag all new deliveries in same batch into failed, new vulnerability gets no retry then permanently lost. Now decided per-item.
+- **Fixed digest batch snapshot unparseable deliveries silently marked successful**: Such entries skipped during render but counted as successful with whole batch. Now explicitly judge failure and give reason.
+- **Fixed single channel per-round delivery count possibly exceeding lease duration**: Multi-instance deployment, expired lease rows re-claimed, duplicated sent and double increment attempts. Now derive per-round limit from lease/single timeout, and assert relation of these constants.
+- **Fixed Telegram truncation possibly cutting HTML entities**: Truncation avoided half tags but not `&amp` entity fragments, parser might refuse **entire message**. Now both avoided.
+- **Fixed email channel judging temporary SMTP failure as permanent failure**: Greylist `450` etc. 4xx is temporary rejection, should retry later; previously all judged dead, servers with greylisting made every push fail on first attempt. Now distinguish by response code first digit, 4xx retryable, 5xx permanent failure.
+- **Fixed submitting nested structure truly writing mask literal into DB**: Like `webhook.headers` object field can only be masked whole or submitted whole, putting mask sentinel inside object stored as real value causing auth silently fail. Such submission now explicitly rejected.
+
+#### Design Notes
+
+- **Vulnerability write transaction only does one blind INSERT**: `notification_events` and vulnerability written in same transaction, commit guarantees both atomic. This INSERT deliberately doesn't read channel table, doesn't run user filter rules, wrapped in `SAVEPOINT` — otherwise a misconfigured filter condition could abort transaction and prevent high-risk vulnerability from being stored.
+- **Delivery uses lease acquisition, not long transaction**: `FOR UPDATE SKIP LOCKED` acquisition sets row to `sending` and pushes `next_attempt_at` to future as lease, no DB lock held during delivery; process crash leaving rows re-acquired after lease expires, self-healing and no infinite retry.
+- **Rate limiting doesn't consume retry budget**: First calculate round quota via token bucket, then claim that many deliveries. Reverse order would let throttled deliveries white-count one attempt, three attempts budget exhausted by pure waiting then fall into failure.
+
+### Testing Infrastructure
+
+#### Fixed
+
+- **Fixed company ICP ownership case cleanup order causing asset permanent residual**: `defer d.Close()` executes on function return, `t.Cleanup` after, so cleanup statements all fell on closed connection, errors discarded, test assets and companies permanently remained in DB, also caused other asset-count assertion tests to fail. Now close connection also via `t.Cleanup` and register first, let cleanup failures surface.
+
+### Traffic
+
+#### Added
+
+- **Traffic list supports content retrieval, path / status code / length filtering and column sorting**: Filter row supports filtering by **response content** (full-text index), **path**, **status code** (exact value or `2xx` bucket), **response length range** filtering, table headers sortable by time, status code, response length, sort preference stored locally. Two new indexes added, existing instances automatically effective after upgrade; Agent tool query contract unchanged.
+- **Traffic list adds "Clear All"**: Deletes all traffic records at once (ignoring current filter), and cleans up index no longer recorded historical host directories, after clear also performs full compaction and hints actual space released. Traffic evidence bound to vulnerabilities exists in independent evidence store, not affected.
+
+#### Fixed
+
+- **Fixed disk space not released after deleting traffic**: Index DB not enabled `auto_vacuum` at creation, file never shrinks; full-text index is `contentless_delete`, `DELETE` only writes tombstone without reclaiming postings — deleting traffic actually makes index larger (measured 6MB body → 16MB index, still 16MB after deleting all). Now new index DB enables `auto_vacuum=incremental`, after each delete background chunked full-text index merge and incremental reclaim, gradually return space to system (same scenario back to 104KB); reclaim releases write lock between blocks, doesn't block traffic recording.
+  > Upgrade note: `auto_vacuum` can only be set at DB creation, so **existing instances' index DB remains old mode**, incremental reclaim is no-op on it (startup prints hint). Existing tombstone growth stopped after upgrade, already occupied volume reclaimed once via "Clear All" — that step converts DB to incremental reclaim mode, thereafter daily deletes take effect automatically.
+
+### LLM
+
+#### Fixed
+
+- **Fixed custom session header not taking effect on "one-time LLM call" path**: Goal decomposition (round 0) and cold node compression are one-time calls without transcript store, context has no session id, gateway can't read that header — for endpoints like opencode zen that 400 on missing header, manifests as "round 0 fails, subsequent planner rounds completely normal". Now explicitly attach exploration-stable session id for these two paths, also lets LLM token usage be correctly attributed to corresponding exploration (previously not recorded at all).
+
+### Tools
+
+#### Fixed
+
+- **Fixed MCP and custom tool output truncation not taking effect, large result flooding context**: MCP tool return previously not truncated at all, HTTP custom tool passed empty tool context, always used hardcoded 6000 chars instead of session-configured limit. Both paths now unified through `actool.Capture`: truncate by session `MaxOutputChars` (default 30000 chars), if `ToolOutputDir` configured spill full output to disk, message only keeps head fragment and file pointer.
+- **Upgrade norma to v0.4.3**: harness layer uniformly executes `CaptureOnce`, any tool (including future additions) will no longer overflow context due to missing truncation.
+
+### Deployment
+
+#### Fixed
+
+- **Fixed reverse proxy deployment activity stream connection issue**: SSE address previously unconditionally assembled as `${hostname}:8787`, reverse proxy to 443 deployment page loads from `https://domain/` but SSE pointed to unopened 8787 port, manifesting as activity stream repeatedly reconnecting. Now distinguished by `NODE_ENV`: production defaults same-origin, only `next dev` keeps `:8787` to bypass Next.js SSE buffering; `NEXT_PUBLIC_SSE_BASE` override retained. README supplemented reverse proxy deployment instructions.
+
+### Discovery
+
+#### Fixed
+
+- **Fixed "By asset" view asset list overflow without scroll bar**: Outer card only gave `max-height` without determined height, scroll viewport percentage height couldn't resolve, so asset list when many assets either burst card or truncated and unscrollable. Now height upper limit directly set on asset tree native scroll container, adaptive with window height.
+
+### Database
+
+#### Fixed
+
+- **Set connection pool upper limit**: `database/sql` default doesn't limit application's own open connections, pool unconditionally creates new when no idle connections, all the way to PostgreSQL `max_connections` (default 100) before rejection. Now capped at 32, excess queries wait for idle connection, same load manifests as slower rather than error; if `max_connections` lowered need to sync lower.
+- **Improve connection reuse**: `MaxIdleConns` default is 2, concurrency over 2 connections used then closed, next request redoes TCP and PostgreSQL auth handshake. Now idle ceiling raised to same as total cap, plus 30 min connection lifetime and 5 min idle eviction, pool can naturally replace long-lived bad connections.
+
+### Contributors
+
+- [@wachanga](https://github.com/<your-org>/wachanga)
+
+## [0.3.14] - 2026-09-24
+
+### Task List
+
+#### Added
+
+- **Task list adds "Vulnerability" column**: Displays Severe / High / Medium / Low counts by severity tier, non-zero tiers colored by severity, at a glance each task's vulnerability scale and distribution.
+
+#### Modified
+
+- **"Description / Goal" two columns narrowed**: Overlong content ellipsized, hover to view full text, reduces long text squeezing list horizontal space.
+
+### Exploration Graph and Planning Status Overview
+
+#### Modified
+
+- **Simplify planning status overview (graph_overview) and set quantity limits for each list**: Recent facts, ended intents, pending intents, cold digest summary and confirmed vulnerability details all changed to "latest window + count fallback", unshown ones queryable on demand; significantly reduces LLM context volume per round, avoids long task context bloat (associated task overview cold zone also throttled).
+
+#### Fixed
+
+- **Eliminate reverse duplicate edges between digest and finding in exploration graph after folding cold nodes**.

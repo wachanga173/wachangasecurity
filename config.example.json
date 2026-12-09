@@ -1,0 +1,23 @@
+{
+  "_comment": "Copy to config.json (or specify another path via environment variable WACHANGA_CONFIG). This file contains only database and skill_dir; LLM and other configs go via environment variables or in-app settings, not in this file.",
+
+  "_comment_database": "PostgreSQL connection. Precedence: environment variable WACHANGA_PG_DSN > this file's database. Choose one: (A) fill in the split fields below; (B) only fill database.dsn as a complete connection string.",
+  "database": {
+    "host": "127.0.0.1",
+    "port": 5433,
+    "user": "wachanga",
+    "password": "",
+    "dbname": "wachanga",
+    "sslmode": "disable"
+  },
+
+  "_comment_database_dsn": "Method (B): delete the above database, use full DSN instead. When dsn is non-empty, split fields are ignored.",
+  "_example_database_dsn": {
+    "database": {
+      "dsn": "postgres://user:pass@db.example.com:5432/wachanga?sslmode=require"
+    }
+  },
+
+  "_comment_skill_dir": "skill root directory (each subdirectory is one skill, containing SKILL.md). Precedence: environment variable WACHANGA_SKILL_DIR > this field > default (skills/ next to executable). Leave empty or delete this field to use default. Relative paths resolved against current working directory.",
+  "skill_dir": "/opt/wachanga/skills"
+}

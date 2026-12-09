@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# WACHANGA installer: ① all Docker  ② local build and run
+set -euo pipefail
+cd "$(cd "$(dirname "$0")" && pwd)"
+
+info(){ printf '\033[36m[*]\033[0m %s\n' "$*"; }
+ok(){   printf '\033[32m[+]\033[0m %s\n' "$*"; }
+warn(){ printf '\033[33m[!]\033[0m %s\n' "$*" >&2; }
+die(){  printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
+ask(){  local p="$1" d="${2:-}" a; read -rp "$p${d:+ [$d]}: " a; echo "${a:-$d}"; }
+rand(){ head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
+
+# ── docker environment check / auto install ───────────────────
+ensure_docker(){
+  if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    ok "docker and docker compose already detected"; return
+  fi
+  warn "docker / docker compose not detected"
+  case "$(uname -s)" in
+    Linux)
+      if [ "$(ask 'Automatically install Docker? (y/n)' y)" = y ]; then
+        curl -fsSL https://get.docker.com | sh
+        sudo usermod -aG docker "$USER" || true
+        ok "Docker installation completed (re-login is required for the group change to remove sudo)"
+      else
+        die "please install docker yourself and retry"
+      fi ;;
+    Darwin) die "on macOS please install Docker Desktop: https://www.docker.com/products/docker-desktop/" ;;
+    *)      die "please install docker yourself and retry" ;;
+  esac
+}
+
+# ── ① all Docker ───────────────────────────────
+install_docker(){
+  ensure_docker
+  if [ ! -f .env ]; then
+    cp .env.example .env 2>/dev/null || true
+    local pw key
+    pw="$(ask 'Postgres password (enter for random)' "$(rand)")"
+    key="$(ask 'ANTHROPIC_API_KEY (can be left empty, configure later in the UI)' '')"
+    sed -i.bak "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|" .env
+    sed -i.bak "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=${key}|" .env
+    rm -f .env.bak
+    ok "generated .env (POSTGRES_PASSWORD already set)"
+  else
+    info "reusing existing .env"
+  fi
+  info "Pulling image and starting…"
+  docker compose pull || true
+  docker compose up -d
+  ok "started → http://localhost:8787"
+  info "View logs: docker compose logs -f wachanga"
+}
+
+# ── ② local build and run ──────────────────────────────
+install_local(){
+  echo "Database setup:"
+  echo "  1) Connect to an existing PostgreSQL"
+  echo "  2) Start a PostgreSQL with Docker (requires docker)"
+  case "$(ask 'Choose' 1)" in
+    2)
+      ensure_docker
+      local pw; pw="$(ask 'Postgres password (enter for random)' "$(rand)")"
+      docker run -d --name wachanga-pg -p 5432:5432 \
+        -e POSTGRES_USER=wachanga -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=wachanga \
+        -v wachanga-pg:/var/lib/postgresql/data postgres:16-alpine
+      DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=wachanga DB_PASS="$pw" DB_NAME=wachanga DB_SSL=disable ;;
+    *)
+      DB_HOST="$(ask 'database host' 127.0.0.1)"
+      DB_PORT="$(ask 'port' 5432)"
+      DB_USER="$(ask 'user' wachanga)"
+      DB_PASS="$(ask 'password' '')"
+      DB_NAME="$(ask 'database name' wachanga)"
+      DB_SSL="$(ask 'sslmode (disable/require)' disable)" ;;
+  esac
+
+  # Generate config.json
+  cat > config.json <<JSON
+{
+  "database": {
+    "host": "${DB_HOST}",
+    "port": ${DB_PORT},
+    "user": "${DB_USER}",
+    "password": "${DB_PASS}",
+    "dbname": "${DB_NAME}",
+    "sslmode": "${DB_SSL}"
+  }
+}
+JSON
+  ok "generated config.json"
+
+  # Go environment check
+  command -v go >/dev/null 2>&1 || die "Go not detected, please install Go first (>=1.26): https://go.dev/dl/"
+  ok "Go: $(go version)"
+
+  # Embedded frontend needs node to produce static assets
+  if command -v npm >/dev/null 2>&1; then
+    info "Building frontend static assets…"
+    ( cd web && npm ci && npm run build:static )
+    rm -rf server/webui/dist && cp -r web/out server/webui/dist
+    info "Compiling embedded single binary…"
+    CGO_ENABLED=0 go build -tags embedui -trimpath -o wachanga ./cmd/artex
+  else
+    warn "npm not detected: compiling the backend **without embedded frontend** (run npm run dev separately for the frontend)"
+    CGO_ENABLED=0 go build -o wachanga ./cmd/artex
+  fi
+  ok "Compilation completed → ./wachanga"
+
+  info "Starting… (Ctrl-C to exit)"
+  ./wachanga
+}
+
+echo "=============================="
+echo "  WACHANGA install"
+echo "  1) Install everything with Docker"
+echo "  2) Run locally (go build)"
+echo "=============================="
+case "$(ask 'Choose' 1)" in
+  1) install_docker ;;
+  2) install_local ;;
+  *) die "invalid choice" ;;
+esac

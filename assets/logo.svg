@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="64" viewBox="0 0 220 64" role="img" aria-label="WACHANGA">
+  <defs>
+    <linearGradient id="wg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9436e2"/>
+      <stop offset="55%" stop-color="#6b34db"/>
+      <stop offset="100%" stop-color="#393bd1"/>
+    </linearGradient>
+    <linearGradient id="wgw" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7e0fb"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <!-- portfolio-derived mark: rounded radar tile with a W pulse -->
+  <rect x="8" y="8" width="48" height="48" rx="12" fill="url(#wg)"/>
+  <path d="M17 44 L24 22 L31 44 L38 22 L45 44" fill="none" stroke="url(#wgw)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="31" cy="33" r="3" fill="#ffffff"/>
+  <path d="M31 15 a18 18 0 0 1 12 5" fill="none" stroke="#ffffff" stroke-opacity=".65" stroke-width="3" stroke-linecap="round"/>
+  <path d="M31 9 a24 24 0 0 1 17 7" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
+  <!-- wordmark -->
+  <text x="70" y="42" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="bold" fill="#1f2937" letter-spacing="2">W</text>
+  <text x="94" y="42" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#1f2937" letter-spacing="1">achanga</text>
+</svg>

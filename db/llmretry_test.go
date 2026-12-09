@@ -1,0 +1,100 @@
+package db
+
+import (
+	"testing"
+	"time"
+)
+
+// A profile's retry override must survive a full round trip through the real
+// column list — this is what catches a mis-ordered scan/insert after adding six
+// columns at once. Also pins the "empty api key on update keeps the row usable"
+// path, since that UPDATE has its own parameter numbering.
+func TestProfileRetryRoundTrip(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer d.Close()
+
+	want := RetryOverride{
+		Connect: RetryRule{Attempts: 5, IntervalMS: 2000},
+		Empty:   RetryRule{Attempts: -1},
+		Stream:  RetryRule{IntervalMS: 250},
+	}
+	id, err := d.SaveProfile(&LLMProfile{
+		Name: "t-retry-roundtrip", Format: "openai", Model: "m", APIKey: "k", Retry: want,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) })
+
+	got, err := d.ProfileByID(id)
+	if err != nil || got == nil {
+		t.Fatalf("ProfileByID: %v", err)
+	}
+	if got.Retry != want {
+		t.Fatalf("retry=%+v, want %+v", got.Retry, want)
+	}
+	// Keyless update path (the UI sends no key when the user didn't retype it).
+	got.APIKey = ""
+	got.Retry.Stream = RetryRule{Attempts: 3, IntervalMS: 700}
+	if _, err := d.SaveProfile(got); err != nil {
+		t.Fatal(err)
+	}
+	after, err := d.ProfileByID(id)
+	if err != nil || after == nil {
+		t.Fatalf("ProfileByID after update: %v", err)
+	}
+	if after.Retry.Stream != (RetryRule{Attempts: 3, IntervalMS: 700}) {
+		t.Fatalf("stream=%+v after update", after.Retry.Stream)
+	}
+	if after.Retry.Connect != want.Connect || after.Retry.Empty != want.Empty {
+		t.Fatalf("untouched rules changed: %+v", after.Retry)
+	}
+	// The listing query reads a different column list — it must agree.
+	profiles, err := d.ListProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range profiles {
+		if p.ID == id && p.Retry.Connect != want.Connect {
+			t.Fatalf("ListProfiles retry=%+v, want %+v", p.Retry, want)
+		}
+	}
+}
+
+// Out-of-range values are clamped on the way in, so the DB CHECK constraint is
+// never what the user hears about.
+func TestProfileRetryClampedOnSave(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer d.Close()
+
+	id, err := d.SaveProfile(&LLMProfile{
+		Name: "t-retry-clamp", Format: "openai", Model: "m", APIKey: "k",
+		Retry: RetryOverride{Connect: RetryRule{Attempts: -99, IntervalMS: -5}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) })
+	got, err := d.ProfileByID(id)
+	if err != nil || got == nil {
+		t.Fatalf("ProfileByID: %v", err)
+	}
+	if got.Retry.Connect != (RetryRule{Attempts: -1}) {
+		t.Fatalf("connect=%+v, want attempts -1 and no interval", got.Retry.Connect)
+	}
+}
+
+// The global policy round-trips through settings, and an unset key reads back as
+// "everything on its built-in default".
+func TestLLMRetryPolicyRoundTrip(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer d.Close()
