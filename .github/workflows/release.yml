@@ -42,28 +42,38 @@ jobs:
         with:
           go-version: '1.26'
 
-      - name: Build wachanga
+      - name: Build and package wachanga zip
         env:
           VERSION: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           mkdir -p artifacts
-          name="wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}"
+          ver="${VERSION#v}"
+          bin="wachanga"; [ "${{ matrix.os }}" = "windows" ] && bin="wachanga.exe"
+          tmpbin="artifacts/$bin"
           CGO_ENABLED=0 GOOS=${{ matrix.os }} GOARCH=${{ matrix.arch }} \
             go build -trimpath \
-              -ldflags "-s -w -buildid= -X main.version=${VERSION#v}" \
-              -o "artifacts/$name" ./cmd/artex
+              -ldflags "-s -w -buildid= -X main.version=${ver}" \
+              -o "$tmpbin" ./cmd/artex
           # Fail the job if the binary does not really target this matrix cell.
-          go version -m "artifacts/$name" | grep -q "GOOS=${{ matrix.os }}"
-          go version -m "artifacts/$name" | grep -q "GOARCH=${{ matrix.arch }}"
-          # Checksums are assembled once in the release job from the downloaded
-          # binaries, so parallel matrix jobs never clobber a shared SHA256SUMS.
-          sha256sum "artifacts/$name"
+          go version -m "$tmpbin" | grep -q "GOOS=${{ matrix.os }}"
+          go version -m "$tmpbin" | grep -q "GOARCH=${{ matrix.arch }}"
+          # selfupdate expects assets named: wachanga-<ver>-<os>-<arch>.zip
+          # with a top-level dir containing the binary + config/start script.
+          pkgname="wachanga-${ver}-${{ matrix.os }}-${{ matrix.arch }}"
+          pkgdir="artifacts/$pkgname"
+          rm -rf "$pkgdir"; mkdir -p "$pkgdir"
+          cp "$tmpbin" "$pkgdir/$bin"
+          cp README.md config.example.json "$pkgdir/" 2>/dev/null || true
+          if [ "${{ matrix.os }}" = "windows" ]; then cp start.bat "$pkgdir/"; else cp start.sh "$pkgdir/"; chmod +x "$pkgdir/start.sh"; fi
+          ( cd artifacts && zip -q -r -9 "$pkgname.zip" "$pkgname" )
+          rm -rf "$pkgdir" "$tmpbin"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: wachanga-${{ matrix.os }}-${{ matrix.arch }}
-          path: artifacts/wachanga-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.exe }}
+          path: artifacts/wachanga-${{ github.ref_name#v }}-${{ matrix.os }}-${{ matrix.arch }}.zip
           if-no-files-found: error
 
   release:
@@ -80,7 +90,7 @@ jobs:
       - name: Assemble SHA256SUMS
         run: |
           mkdir -p release
-          sha256sum artifacts/wachanga-* > release/SHA256SUMS
+          sha256sum artifacts/wachanga-*.zip > release/SHA256SUMS
           test -s release/SHA256SUMS
 
       - name: Create Release
@@ -89,7 +99,7 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: Release ${{ github.ref_name }}
           files: |
-            artifacts/wachanga-*
+            artifacts/wachanga-*.zip
             release/SHA256SUMS
           draft: false
           prerelease: false
