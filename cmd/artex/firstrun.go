@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -77,6 +78,23 @@ func serveFirstRun(addr string) int {
 			os.Exit(1)
 		}
 	}()
+
+	// Make the setup UI impossible to miss in the console, and try to open a browser.
+	url := addr
+	if strings.HasPrefix(url, ":") {
+		url = "http://127.0.0.1" + url
+	} else if !strings.HasPrefix(url, "http") {
+		url = "http://" + url
+	}
+	fmt.Printf("\nWACHANGA first-run setup UI: %s\nOpen it in your browser: download PostgreSQL there, choose the install/data dir, enter DSN or host/port/user/password/dbname, then Save. This process will continue with the new config (or relaunch via start script).\n\n", url)
+	switch runtime.GOOS {
+	case "windows":
+		_ = exec.Command("cmd", "/c", "start", url).Start()
+	case "darwin":
+		_ = exec.Command("open", url).Start()
+	default:
+		_ = exec.Command("xdg-open", url).Start()
+	}
 	<-done
 	_ = srv.Close()
 	return 0
