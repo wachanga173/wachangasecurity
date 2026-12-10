@@ -101,7 +101,7 @@ port, ssl := 5432, "disable"
 // Ensure PostgreSQL is reachable before saving config, so the next launch
 // can actually connect instead of failing on a stopped database.
 if d := findPSQLDir(p); d != "" {
-	lastPGDir = d
+	lastPGDir = filepath.Dir(filepath.Dir(d)) // bin -> pgsql -> pg root
 } else {
 	lastPGDir = p
 }
@@ -233,7 +233,7 @@ func startLocalPG(pgdir, host string, port int, user, pass, dbn string) {
 		bin = pgdir
 	}
 	prependPath(bin)
-	data := filepath.Join(pgdir, "data")
+	data := filepath.Join(pgdir, "data") // pgdir is the extracted PG root, not bin
 	if _, err := os.Stat(filepath.Join(data, "PG_VERSION")); err != nil {
 		pwfile := filepath.Join(os.TempDir(), "wachanga-pgpw")
 		_ = os.WriteFile(pwfile, []byte(pass+"\n"), 0o600)
