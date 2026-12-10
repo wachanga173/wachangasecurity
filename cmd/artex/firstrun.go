@@ -182,6 +182,7 @@ return
 if _, err := exec.LookPath("pg_ctl"); err == nil {
 dataDirs := []string{
 filepath.Join(config.BaseDir(), "pgdata"),
+		filepath.Join(config.Load().PGDir, "data"),
 "C:/Program Files/PostgreSQL/17/data",
 		filepath.Join(config.BaseDir(), "pg", "data"),
 "C:/Program Files/PostgreSQL/16/data",
@@ -209,11 +210,49 @@ break
 }
 }
 
-fmt.Printf("  Could not start PostgreSQL automatically. Please start it manually and ensure it is reachable at %s:%d, then relaunch WACHANGA.\n", host, port)
+if pgdir := config.Load().PGDir; pgdir != "" {
+		startLocalPG(pgdir, host, port, user, password, dbname)
+		if pgReady(host, port) {
+			fmt.Println("  PostgreSQL is now reachable.")
+			return
+		}
+	}
+	fmt.Printf("  Could not start PostgreSQL automatically. Please start it manually and ensure it is reachable at %s:%d, then relaunch WACHANGA.\n", host, port)
 }
 
 // waitForPastedPGPath opens the official page, then keeps asking for the
 // extracted PostgreSQL folder until psql is detectable.
+func initdbName() string { if runtime.GOOS == "windows" { return "initdb.exe" }; return "initdb" }
+func pgctlName() string  { if runtime.GOOS == "windows" { return "pg_ctl.exe" }; return "pg_ctl" }
+
+// startLocalPG initializes (if needed) and starts PostgreSQL from pgdir using the
+// bin folder found inside it, then creates the target database.
+func startLocalPG(pgdir, host string, port int, user, pass, dbn string) {
+	bin := findPSQLDir(pgdir)
+	if bin == "" {
+		bin = pgdir
+	}
+	prependPath(bin)
+	data := filepath.Join(pgdir, "data")
+	if _, err := os.Stat(filepath.Join(data, "PG_VERSION")); err != nil {
+		pwfile := filepath.Join(os.TempDir(), "wachanga-pgpw")
+		_ = os.WriteFile(pwfile, []byte(pass+"\n"), 0o600)
+		fmt.Println("  initializing PostgreSQL data dir:", data)
+		_ = exec.Command(filepath.Join(bin, initdbName()), "-D", data, "-U", user, "--auth=scram-sha-256", "--pwfile", pwfile).Run()
+	}
+	logf := filepath.Join(data, "pg.log")
+	fmt.Println("  starting PostgreSQL with pg_ctl -D", data)
+	_ = exec.Command(filepath.Join(bin, pgctlName()), "start", "-D", data, "-o", fmt.Sprintf("-p %d -h %s", port, host), "-l", logf).Run()
+	for i := 0; i < 30; i++ {
+		if pgReady(host, port) {
+			break
+		}
+		time.Sleep(1 * time.Second)
+	}
+	_ = exec.Command(filepath.Join(bin, psqlName()), "-h", host, "-p", strconv.Itoa(port), "-U", user, "-d", "postgres",
+		"-c", fmt.Sprintf("CREATE DATABASE %s", dbn)).Run()
+}
+
 func waitForPastedPGPath(ask func(string) string) {
 openURL(pgDownloadURL())
 for i := 0; i < 10 && !havePSQL(); i++ {
