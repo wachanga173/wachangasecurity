@@ -28,6 +28,9 @@ type Database struct {
 type Config struct {
 	Database Database `json:"database"`
 	SkillDir string   `json:"skill_dir"`
+	// PGDir is the PostgreSQL install/extracted folder chosen during first-run.
+	// The binary uses it on later launches to find pg_ctl/psql and start PG.
+	PGDir string `json:"pg_dir,omitempty"`
 }
 
 // BaseDir is the directory that anchors all runtime artifacts (config.json and
@@ -84,10 +87,12 @@ func Path() string {
 		return v
 	}
 	var candidates []string
+	// For a distributed executable, prefer config.json next to the binary over a
+	// random CWD config (e.g. Downloads\config.json) so saved first-run settings win.
+	candidates = append(candidates, filepath.Join(BaseDir(), "config.json"))
 	if cwd, err := os.Getwd(); err == nil {
 		candidates = append(candidates, filepath.Join(cwd, "config.json"))
 	}
-	candidates = append(candidates, filepath.Join(BaseDir(), "config.json"))
 	for _, c := range candidates {
 		if _, err := os.Stat(c); err == nil {
 			return c

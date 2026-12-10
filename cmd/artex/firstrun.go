@@ -31,7 +31,7 @@ fmt.Print(prompt)
 s, _ := in.ReadString('\n')
 // Windows Explorer "Copy as path" wraps paths in quotes; strip them so
 // pasting "C:\...\pgsql\bin" works instead of looping on os.Stat.
-return strings.Trim(strings.TrimSpace(s), "\"'")
+return strings.ReplaceAll(strings.TrimSpace(s), "\"", "")
 }
 yes := func(prompt string) bool {
 return strings.EqualFold(ask(prompt+" [y/N]: "), "y")
@@ -100,7 +100,12 @@ port, ssl := 5432, "disable"
 
 // Ensure PostgreSQL is reachable before saving config, so the next launch
 // can actually connect instead of failing on a stopped database.
-ensureDBRunning(host, port, user, pass, dbn)
+if d := findPSQLDir(p); d != "" {
+	lastPGDir = d
+} else {
+	lastPGDir = p
+}
+	ensureDBRunning(host, port, user, pass, dbn)
 
 saveConfig(config.Config{Database: config.Database{
 Host: host, Port: port, User: user, Password: pass, DBName: dbn, SSLMode: ssl,
@@ -473,7 +478,10 @@ prependPath(d)
 return havePSQL()
 }
 
+var lastPGDir string
+
 func saveConfig(c config.Config) {
+	c.PGDir = lastPGDir
 path := filepath.Join(config.BaseDir(), "config.json")
 b, _ := json.MarshalIndent(c, "", "  ")
 if err := os.WriteFile(path, b, 0o600); err != nil {

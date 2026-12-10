@@ -94,9 +94,18 @@ func run() int {
 	// Zero-config first run: if no PostgreSQL DSN/config exists, run the terminal
 	// setup flow. It saves config.json next to the exe and returns true; then we
 	// continue in this same process (and start.sh/start.bat relaunch also works).
-	if _, _, err := config.PostgresDSN(); err != nil {
+	if dsn, _, err := config.PostgresDSN(); err != nil {
 		log.Printf("[first-run] no database config detected; starting WACHANGA setup on %s", *addr)
 		serveFirstRun(*addr)
+	} else if dsn == "" {
+		// Saved config exists: make sure local PostgreSQL is running before opening stores.
+		cfg := config.Load()
+		if cfg.PGDir != "" {
+			if d := findPSQLDir(cfg.PGDir); d != "" {
+				prependPath(d)
+			}
+		}
+		ensureDBRunning(cfg.Database.Host, cfg.Database.Port, cfg.Database.User, cfg.Database.Password, cfg.Database.DBName)
 	}
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
