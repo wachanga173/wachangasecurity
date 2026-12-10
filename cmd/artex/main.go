@@ -27,25 +27,25 @@ import (
 var version = "dev"
 
 const banner = `
-â–ˆâ–ˆâ•—    â–ˆâ–ˆâ•— â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•—  â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•—â–ˆâ–ˆâ•—  â–ˆâ–ˆâ•— â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•— â–ˆâ–ˆâ–ˆâ•—   â–ˆâ–ˆâ•— â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•—  â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•—
-â–ˆâ–ˆâ•‘    â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•”â•â•â–ˆâ–ˆâ•—â–ˆâ–ˆâ•”â•â•â•â•â•â–ˆâ–ˆâ•‘  â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•”â•â•â–ˆâ–ˆâ•—â–ˆâ–ˆâ–ˆâ–ˆâ•—  â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•”â•â•â•â•â• â–ˆâ–ˆâ•”â•â•â–ˆâ–ˆâ•—
-â–ˆâ–ˆâ•‘ â–ˆâ•— â–ˆâ–ˆâ•‘â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•‘â–ˆâ–ˆâ•‘     â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•‘â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•‘â–ˆâ–ˆâ•”â–ˆâ–ˆâ•— â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•‘  â–ˆâ–ˆâ–ˆâ•—â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•‘
-â–ˆâ–ˆâ•‘â–ˆâ–ˆâ–ˆâ•—â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•”â•â•â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•‘     â–ˆâ–ˆâ•”â•â•â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•”â•â•â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•‘â•šâ–ˆâ–ˆâ•—â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•‘   â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•”â•â•â–ˆâ–ˆâ•‘
-â•šâ–ˆâ–ˆâ–ˆâ•”â–ˆâ–ˆâ–ˆâ•”â•â–ˆâ–ˆâ•‘  â–ˆâ–ˆâ•‘â•šâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•—â–ˆâ–ˆâ•‘  â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•‘  â–ˆâ–ˆâ•‘â–ˆâ–ˆâ•‘ â•šâ–ˆâ–ˆâ–ˆâ–ˆâ•‘â•šâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ•”â•â–ˆâ–ˆâ•‘  â–ˆâ–ˆâ•‘
- â•šâ•â•â•â•šâ•â•â• â•šâ•â•  â•šâ•â• â•šâ•â•â•â•â•â•â•šâ•â•  â•šâ•â•â•šâ•â•  â•šâ•â•â•šâ•â•  â•šâ•â•â•â• â•šâ•â•â•â•â•â• â•šâ•â•  â•šâ•â•
+██╗    ██╗ █████╗  ██████╗██╗  ██╗ █████╗ ███╗   ██╗ ██████╗  █████╗
+██║    ██║██╔══██╗██╔════╝██║  ██║██╔══██╗████╗  ██║██╔════╝ ██╔══██╗
+██║ █╗ ██║███████║██║     ███████║███████║██╔██╗ ██║██║  ███╗███████║
+██║███╗██║██╔══██║██║     ██╔══██║██╔══██║██║╚██╗██║██║   ██║██╔══██║
+╚███╔███╔╝██║  ██║╚██████╗██║  ██║██║  ██║██║ ╚████║╚██████╔╝██║  ██║
+ ╚══╝╚══╝ ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝
 `
 
 // printBanner writes the startup banner + version/runtime info to stdout.
 func printBanner(addr string) {
 	fmt.Print(banner)
 	fmt.Println("  Autonomous Penetration Testing System")
-	fmt.Printf("  Version %s  Â·  %s/%s  Â·  %s  Â·  listening on %s\n\n",
+	fmt.Printf("  Version %s  -  %s/%s  -  %s  -  listening on %s\n\n",
 		version, runtime.GOOS, runtime.GOARCH, runtime.Version(), addr)
 }
 
 // main only maps run's result onto the process exit code. The exit code is part
-// of the update protocol â€” the supervising start script reads it to decide
-// whether to relaunch us (see selfupdate.ExitRestart) â€” so the body has to live
+// of the update protocol -- the supervising start script reads it to decide
+// whether to relaunch us (see selfupdate.ExitRestart) -- so the body has to live
 // in a function that can *return* rather than os.Exit past its own defers.
 func main() {
 	os.Exit(run())
@@ -71,7 +71,7 @@ func run() int {
 
 	// Self-update bootstrap: swap in a staged binary, or count a post-swap boot
 	// attempt and roll back if the new build keeps dying. Must run before we open
-	// the stores or bind a port â€” this may end with "exit and let the start script
+	// the stores or bind a port -- this may end with "exit and let the start script
 	// relaunch me", and there is no point paying for either first.
 	action, upState := selfupdate.Bootstrap()
 	server.SetBootUpdateState(upState)
@@ -80,7 +80,7 @@ func run() int {
 	}
 
 	// surface which config file the binary reads (absolute, so `go run`'s relative
-	// "config.json" â€” resolved against the CWD â€” is unambiguous).
+	// "config.json" -- resolved against the CWD -- is unambiguous).
 	cfgPath := config.Path()
 	if abs, e := filepath.Abs(cfgPath); e == nil {
 		cfgPath = abs
@@ -88,20 +88,15 @@ func run() int {
 	if _, e := os.Stat(cfgPath); e == nil {
 		log.Printf("[config] config file: %s", cfgPath)
 	} else {
-		log.Printf("[config] config file: %s (not found â€” will only try WACHANGA_PG_DSN env var)", cfgPath)
+		log.Printf("[config] config file: %s (not found -- will only try WACHANGA_PG_DSN env var)", cfgPath)
 	}
 
-	// Zero-config first run: if no PostgreSQL DSN/config exists, serve the WACHANGA
-	// setup UI so the user can download/point to PostgreSQL and save config.json,
-	// then relaunch. After it saves, fall through and start normally.
+	// Zero-config first run: if no PostgreSQL DSN/config exists, run the terminal
+	// setup flow. It saves config.json next to the exe and returns true; then we
+	// continue in this same process (and start.sh/start.bat relaunch also works).
 	if _, _, err := config.PostgresDSN(); err != nil {
-		log.Printf("[first-run] no database config detected; starting WACHANGA setup UI on %s", *addr)
-	// serveFirstRun saves config.json next to the exe and returns true when saved.
-	// Config was saved; signal the start script to relaunch us so the
-	// next boot picks up config.json and proceeds to normal startup.
-	if serveFirstRun(*addr) {
-		return selfupdate.ExitRestart
-	}
+		log.Printf("[first-run] no database config detected; starting WACHANGA setup on %s", *addr)
+		serveFirstRun(*addr)
 	}
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -140,8 +135,8 @@ func run() int {
 		}
 	}()
 
-	// Two ways out: a signal (normal stop â†’ exit 0, the start script stops looping)
-	// or a staged update / rollback (â†’ exit 75, the script relaunches us and the
+	// Two ways out: a signal (normal stop -> exit 0, the start script stops looping)
+	// or a staged update / rollback (-> exit 75, the script relaunches us and the
 	// bootstrap above installs the new build).
 	code := 0
 	select {

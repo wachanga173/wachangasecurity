@@ -148,7 +148,7 @@ return
 fmt.Println("PostgreSQL is not running yet — attempting to start it…")
 
 // Try Docker first: simplest, most reliable, works even without a local PG install.
-if _, err := exec.LookPath("docker"); err == nil {
+if false { // Docker is documented in README; first-run uses local pg_ctl
 name := "wachanga-pg"
 _ = exec.Command("docker", "rm", "-f", name).Run()
 args := []string{"run", "-d", "--name", name,
@@ -178,6 +178,7 @@ if _, err := exec.LookPath("pg_ctl"); err == nil {
 dataDirs := []string{
 filepath.Join(config.BaseDir(), "pgdata"),
 "C:/Program Files/PostgreSQL/17/data",
+		filepath.Join(config.BaseDir(), "pg", "data"),
 "C:/Program Files/PostgreSQL/16/data",
 "C:/Program Files/PostgreSQL/15/data",
 "/usr/local/var/postgres",
@@ -436,7 +437,10 @@ return false
 }
 defer zr.Close()
 _ = os.MkdirAll(dir, 0o755)
-for _, zf := range zr.File {
+var totalSize int64
+	for _, zf := range zr.File { totalSize += int64(zf.UncompressedSize64) }
+	var doneSize int64
+	for _, zf := range zr.File {
 dest := filepath.Join(dir, zf.Name)
 if zf.FileInfo().IsDir() {
 _ = os.MkdirAll(dest, 0o755)
@@ -453,6 +457,11 @@ rc.Close()
 continue
 }
 _, _ = io.Copy(out, rc)
+		doneSize += int64(zf.UncompressedSize64)
+		if totalSize > 0 {
+			pct := int(doneSize * 100 / totalSize)
+			fmt.Printf("\rextracting postgres [%s%s] %d%%", strings.Repeat("#", pct/5), strings.Repeat("-", 20-pct/5), pct)
+		}
 out.Close()
 rc.Close()
 }
