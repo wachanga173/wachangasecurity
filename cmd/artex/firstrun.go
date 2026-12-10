@@ -100,7 +100,7 @@ port, ssl := 5432, "disable"
 
 // Ensure PostgreSQL is reachable before saving config, so the next launch
 // can actually connect instead of failing on a stopped database.
-if d := findPSQLDir(p); d != "" {
+if d := findPGBin(p); d != "" {
 	lastPGDir = filepath.Dir(filepath.Dir(d)) // bin -> pgsql -> pg root
 } else {
 	lastPGDir = p
@@ -228,7 +228,7 @@ func pgctlName() string  { if runtime.GOOS == "windows" { return "pg_ctl.exe" };
 // startLocalPG initializes (if needed) and starts PostgreSQL from pgdir using the
 // bin folder found inside it, then creates the target database.
 func startLocalPG(pgdir, host string, port int, user, pass, dbn string) {
-	bin := findPSQLDir(pgdir)
+	bin := findPGBin(pgdir)
 	if bin == "" {
 		bin = pgdir
 	}
@@ -238,16 +238,29 @@ func startLocalPG(pgdir, host string, port int, user, pass, dbn string) {
 		pwfile := filepath.Join(os.TempDir(), "wachanga-pgpw")
 		_ = os.WriteFile(pwfile, []byte(pass+"\n"), 0o600)
 		fmt.Println("  initializing PostgreSQL data dir:", data)
-		_ = exec.Command(filepath.Join(bin, initdbName()), "-D", data, "-U", user, "--auth=scram-sha-256", "--pwfile", pwfile).Run()
+		if out, err := exec.Command(filepath.Join(bin, initdbName()), "-D", data, "-U", user, "--auth=scram-sha-256", "--pwfile", pwfile, "--encoding=UTF8", "--locale=C").CombinedOutput(); err != nil {
+		fmt.Printf("  initdb failed: %v\n%s\n", err, out)
+	}
 	}
 	logf := filepath.Join(data, "pg.log")
 	fmt.Println("  starting PostgreSQL with pg_ctl -D", data)
-	_ = exec.Command(filepath.Join(bin, pgctlName()), "start", "-D", data, "-o", fmt.Sprintf("-p %d -h %s", port, host), "-l", logf).Run()
+	if out, err := exec.Command(filepath.Join(bin, pgctlName()), "-w", "start", "-D", data, "-l", logf, "-o", fmt.Sprintf("-p %d -h %s", port, host)).CombinedOutput(); err != nil {
+		fmt.Printf("  pg_ctl start failed: %v\n%s\n", err, out)
+	}
 	for i := 0; i < 30; i++ {
 		if pgReady(host, port) {
 			break
 		}
 		time.Sleep(1 * time.Second)
+	}
+	if !pgReady(host, port) {
+		if b, err := os.ReadFile(logf); err == nil {
+			lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+			if len(lines) > 20 {
+				lines = lines[len(lines)-20:]
+			}
+			fmt.Println("  pg.log tail:\n" + strings.Join(lines, "\n"))
+		}
 	}
 	_ = exec.Command(filepath.Join(bin, psqlName()), "-h", host, "-p", strconv.Itoa(port), "-U", user, "-d", "postgres",
 		"-c", fmt.Sprintf("CREATE DATABASE %s", dbn)).Run()
@@ -261,7 +274,7 @@ if p == "" {
 continue
 }
 if info, err := os.Stat(p); err == nil && info.IsDir() {
-if d := findPSQLDir(p); d != "" {
+if d := findPGBin(p); d != "" {
 prependPath(d)
 fmt.Println("found psql in", d)
 break
@@ -336,6 +349,37 @@ openURL(pgDownloadURL())
 
 func havePSQL() bool { _, err := exec.LookPath("psql"); return err == nil }
 
+func hasPGCTL(dir string) bool {
+	name := "pg_ctl"
+	if runtime.GOOS == "windows" {
+		name = "pg_ctl.exe"
+	}
+	_, err := os.Stat(filepath.Join(dir, name))
+	return err == nil
+}
+
+// findPGBin prefers a bin folder containing BOTH psql and pg_ctl so we never end
+// up with psql=true pg_ctl=false from a partial/pgAdmin runtime directory.
+func findPGBin(root string) string {
+	best := ""
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info.IsDir() && strings.EqualFold(info.Name(), "bin") && hasPSQL(path) && hasPGCTL(path) {
+			best = path
+		}
+		if !info.IsDir() && strings.EqualFold(info.Name(), psqlName()) && hasPGCTL(filepath.Dir(path)) {
+			best = filepath.Dir(path)
+		}
+		return nil
+	})
+	if best == "" {
+		best = findPGBin(root)
+	}
+	return best
+}
+
 func hasPSQL(dir string) bool {
 _, err := os.Stat(filepath.Join(dir, psqlName()))
 return err == nil
@@ -350,7 +394,7 @@ return "psql"
 
 // findPSQLDir walks a pasted/extracted PostgreSQL root and returns the folder
 // containing psql (handles layouts like pgsql/bin, PostgreSQL/17/bin, ...).
-func findPSQLDir(root string) string {
+func findPGBin(root string) string {
 best := ""
 _ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 if err != nil {
@@ -511,7 +555,7 @@ rc.Close()
 }
 os.Remove(tmp)
 prependCommonPGPaths()
-if d := findPSQLDir(dir); d != "" {
+if d := findPGBin(dir); d != "" {
 prependPath(d)
 }
 return havePSQL()

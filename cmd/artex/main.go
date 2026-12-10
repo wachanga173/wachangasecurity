@@ -101,7 +101,7 @@ func run() int {
 		// Saved config exists: make sure local PostgreSQL is running before opening stores.
 		cfg := config.Load()
 		if cfg.PGDir != "" {
-			if d := findPSQLDir(cfg.PGDir); d != "" {
+			if d := findPGBin(cfg.PGDir); d != "" {
 				prependPath(d)
 			}
 		}
