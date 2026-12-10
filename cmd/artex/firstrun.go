@@ -392,25 +392,6 @@ return "psql.exe"
 return "psql"
 }
 
-// findPSQLDir walks a pasted/extracted PostgreSQL root and returns the folder
-// containing psql (handles layouts like pgsql/bin, PostgreSQL/17/bin, ...).
-func findPGBin(root string) string {
-best := ""
-_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-if err != nil {
-return nil
-}
-if info.IsDir() && strings.EqualFold(info.Name(), "bin") && hasPSQL(path) {
-best = path
-}
-if !info.IsDir() && strings.EqualFold(info.Name(), psqlName()) {
-best = filepath.Dir(path)
-}
-return nil
-})
-return best
-}
-
 func prependPath(dir string) {
 if runtime.GOOS == "windows" {
 _ = os.Setenv("PATH", dir+";"+os.Getenv("PATH"))
