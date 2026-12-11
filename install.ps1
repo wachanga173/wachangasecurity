@@ -3,12 +3,12 @@
 # GitHub release, verifies SHA-256 against SHA256SUMS, extracts it, and runs it.
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.3.17
-#   .\install.ps1 -Version v0.3.17 -InstallDir "$env:USERPROFILE\wachanga" -Run
+#   powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.3.18
+#   .\install.ps1 -Version v0.3.18 -InstallDir "$env:USERPROFILE\wachanga" -Run
 
 [CmdletBinding()]
 param(
-  [string]$Version = "v0.3.17",
+  [string]$Version = "v0.3.18",
   [string]$Repo = "wachanga173/wachangasecurity",
   [string]$InstallDir = "$env:USERPROFILE\wachanga",
   [switch]$Run

@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.18] - 2026-12-11
+
+### Startup & Windows Setup
+
+#### Fixed
+
+- **First-run crash and stack overflow**: Removed the unintentional infinite recursion in `findPGBin` when a directory lacks both `psql` and `pg_ctl`, and passed `PGDir` directly into `ensureDBRunning` so PostgreSQL initializes and starts before `config.json` is written.
+- **Windows `pg_ctl` / `psql` startup hangs**: Redirected `pg_ctl start` output to `pg_ctl.log` instead of an OS pipe (preventing `cmd.Wait()` from hanging on handles inherited by background `postgres.exe`), required `PG_VERSION` via `hasPGData`, added URI/key-value `parseDSNHostPort` and TCP dial fallback in `pgReady`, and passed `-w` + `PGPASSWORD` to `psql`.
+
+#### Added
+
+- **Browser URL prompt on startup**: Binds the HTTP listener upfront and prints `Open WACHANGA in your browser: http://127.0.0.1:<port>` once listening.
+
+### Traffic Recording & Evidence Storage
+
+#### Added
+
+- **Recording MITM proxy (`traffic`)**: Implemented `go-mitmproxy` + SQLite (`exchanges`, `exchange_bodies`) capture, `_ca/mitmproxy-ca-cert.pem` CA generation, dynamic upstream proxy routing, content-addressed `blobs/` spillover for bodies over 1 MiB, filtered pagination, host counts, staged deletion/rollback/recovery, archive export/import, and `traffic_search`/`traffic_get` agent tools.
+- **Finding evidence store (`evidence`)**: Implemented `Record`, `Bind`, `Binding`, `WithBinding`, verified `OpenBody`, `StageFindingsExport`, `CopySnapshots`, `WithInstalledSnapshots` with rollback, and `Collect`/`RunGC` cleanup.
+
+### Release, Self-Update & Interception
+
+#### Fixed
+
+- **Release CI & Self-update wiring**: Added static Next.js frontend build (`server/webui/dist`), `-tags embedui`, and `skills/` packaging to `.github/workflows/release.yml`; restored GitHub release coordinates, allowed hosts, and `wachanga-<ver>-<os>-<arch>.zip` asset naming in `selfupdate`.
+- **Launcher & docs alignment**: Fixed `./cmd/artex` references in `README.md` and `server/webui_stub.go`, and added local `artex.exe` fallback in `start.bat`.
+- **Intercept verdict parsing**: Updated `ParseVerdict` to accept both full-width and ASCII Chinese punctuation as well as the English `JudgeOutputContract` labels.
+
+### Branding
+
+#### Changed
+
+- **Peter Wachanga SVG logo**: Replaced the Artex UI logos and icons (`web/public/logo.svg`, `web/src/app/icon.svg`, sidebar, login, and setup pages) with the Peter Wachanga SVG mark.
+
 ## [0.3.17] - 2026-12-09
 
 ### Release
