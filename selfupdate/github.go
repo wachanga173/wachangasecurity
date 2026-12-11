@@ -10,19 +10,20 @@ import (
 	"time"
 )
 
-// Repo 是本地发布源.写死而不是做成配置项:更新源可配等于给任何能改配置的人一条
-// 远程代码执行通道,对一个渗透测试平台来说这个口子开不得.
-const Repo = "local"
+// Repo is the GitHub release repository. Hardcoded rather than configurable
+// so config tampering cannot redirect self-update to an arbitrary binary host.
+const Repo = "wachanga173/wachangasecurity"
 
-// latestURL 是本地"最新正式版"接口.
-const latestURL = "file://" + Repo + "/releases/latest"
+// latestURL is the GitHub Releases latest-version endpoint.
+const latestURL = "https://api.github.com/repos/" + Repo + "/releases/latest"
 
-// allowedHosts 限定升级链路能访问的域名.配合下面的 checkRedirect,
-// 任何一跳被重定向到名单外的主机都会直接失败——这是防止 DNS 污染 / 中间人
-// 把二进制换掉的第一道闸门,第二道是 SHA256SUMS 比对.
+// allowedHosts restricts self-update requests and redirects to GitHub release hosts.
 var allowedHosts = map[string]bool{
-	"localhost": true,
-	"127.0.0.1": true,
+	"github.com":                           true,
+	"api.github.com":                       true,
+	"objects.githubusercontent.com":        true,
+	"release-assets.githubusercontent.com": true,
+	"raw.githubusercontent.com":            true,
 }
 
 // Release 是 GitHub Release 里我们关心的字段.
@@ -91,7 +92,7 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "artex-selfupdate")
+	req.Header.Set("User-Agent", "wachanga-selfupdate")
 
 	resp, err := c.Do(req)
 	if err != nil {
@@ -119,10 +120,10 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 	return &rel, nil
 }
 
-// AssetName 返回当前平台对应的发布包名,与 build.sh 的 package_binary 保持一致:
-// artex-<版本>-<os>-<arch>.zip(版本号不带 v 前缀).
+// AssetName returns the release archive name matching build.sh and release.yml:
+// wachanga-<version>-<os>-<arch>.zip (without leading v).
 func AssetName(tag, goos, goarch string) string {
-	return fmt.Sprintf("artex-%s-%s-%s.zip", strings.TrimPrefix(tag, "v"), goos, goarch)
+	return fmt.Sprintf("wachanga-%s-%s-%s.zip", strings.TrimPrefix(tag, "v"), goos, goarch)
 }
 
 // FindAsset 在 Release 里按名字找资产.

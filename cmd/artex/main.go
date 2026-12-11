@@ -1,4 +1,4 @@
-﻿// Command wachanga runs the WACHANGA backend: the dual graph stores (PostgreSQL),
+// Command wachanga runs the WACHANGA backend: the dual graph stores (PostgreSQL),
 // the event-driven exploration engine, and the JSON HTTP API consumed by the
 // shadcn/ui frontend.
 package main
@@ -96,7 +96,9 @@ func run() int {
 	// continue in this same process (and start.sh/start.bat relaunch also works).
 	if _, _, err := config.PostgresDSN(); err != nil {
 		log.Printf("[first-run] no database config detected; starting WACHANGA setup on %s", *addr)
-		serveFirstRun(*addr)
+		if !serveFirstRun(*addr) {
+			return 1
+		}
 	} else {
 		// Saved config exists: make sure local PostgreSQL is running before opening stores.
 		cfg := config.Load()
@@ -105,7 +107,13 @@ func run() int {
 				prependPath(d)
 			}
 		}
-		ensureDBRunning(cfg.Database.Host, cfg.Database.Port, cfg.Database.User, cfg.Database.Password, cfg.Database.DBName)
+		host, port := cfg.Database.Host, cfg.Database.Port
+		if dsn := os.Getenv("WACHANGA_PG_DSN"); dsn != "" {
+			host, port = parseDSNHostPort(dsn)
+		} else if cfg.Database.DSN != "" && host == "" {
+			host, port = parseDSNHostPort(cfg.Database.DSN)
+		}
+		ensureDBRunning(host, port, cfg.Database.User, cfg.Database.Password, cfg.Database.DBName, cfg.PGDir)
 	}
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

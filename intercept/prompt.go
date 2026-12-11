@@ -190,16 +190,42 @@ func ParseVerdict(text string) Verdict {
 	if action != "allow" && action != "ask" && action != "deny" {
 		return Verdict{}
 	}
-	if len(reason) > 2400 || !strings.HasPrefix(reason, "实际操作:") {
-		return Verdict{}
-	}
-	operation, rest, ok := strings.Cut(strings.TrimPrefix(reason, "实际操作:"), ";成功后的后果:")
-	if !ok || strings.TrimSpace(operation) == "" {
-		return Verdict{}
-	}
-	consequence, rule, ok := strings.Cut(rest, ";命中规则:")
-	if !ok || strings.TrimSpace(consequence) == "" || strings.TrimSpace(rule) == "" {
+	if len(reason) > 2400 || !hasValidVerdictComment(reason) {
 		return Verdict{}
 	}
 	return Verdict{Action: action, Reason: reason}
+}
+
+func hasValidVerdictComment(reason string) bool {
+	// Normalize full-width Chinese punctuation for structural validation only
+	// so the original reason text is preserved verbatim.
+	norm := strings.NewReplacer("：", ":", "；", ";").Replace(reason)
+	for _, labels := range [][3]string{
+		{"实际操作:", ";成功后的后果:", ";命中规则:"},
+		{"Actual operation:", ";Consequences after success:", ";Matched rule:"},
+	} {
+		if !strings.HasPrefix(norm, labels[0]) {
+			continue
+		}
+		rest := strings.TrimPrefix(norm, labels[0])
+		op, afterOp, ok := cutTrimmedLabel(rest, labels[1])
+		if !ok || strings.TrimSpace(op) == "" {
+			return false
+		}
+		conseq, rule, ok := cutTrimmedLabel(afterOp, labels[2])
+		if !ok || strings.TrimSpace(conseq) == "" || strings.TrimSpace(rule) == "" {
+			return false
+		}
+		return true
+	}
+	return false
+}
+
+func cutTrimmedLabel(s, sep string) (string, string, bool) {
+	if before, after, ok := strings.Cut(s, sep); ok {
+		return before, after, true
+	}
+	// Also allow whitespace after ';' (e.g. "; Consequences after success:").
+	spaced := "; " + strings.TrimPrefix(sep, ";")
+	return strings.Cut(s, spaced)
 }

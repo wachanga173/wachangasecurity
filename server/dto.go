@@ -161,7 +161,7 @@ func trafficDTOs(ex []traffic.ExchangeMeta) []TrafficExchangeDTO {
 	out := make([]TrafficExchangeDTO, 0, len(ex))
 	for _, e := range ex {
 		out = append(out, TrafficExchangeDTO{
-			ID:          i64s(e.ID),
+			ID:          e.ID,
 			TS:          rfc3339(time.Unix(e.TS, 0)),
 			Host:        e.Host,
 			Method:      e.Method,

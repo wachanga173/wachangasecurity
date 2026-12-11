@@ -10,7 +10,7 @@ import "net/http"
 //
 //	cd web && npm run build:static     # produces web/out
 //	cp -r web/out server/webui/dist    # (or use the build script)
-//	go build -tags embedui ./cmd/wachanga
+//	go build -tags embedui -o wachanga ./cmd/artex
 func (s *Server) webuiHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "frontend not embedded in this binary (run next dev during development; build with -tags embedui for release)", http.StatusNotFound)

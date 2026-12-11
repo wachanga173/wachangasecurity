@@ -20,6 +20,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set "BIN=wachanga.exe"
+if not exist "%BIN%" if exist "artex.exe" set "BIN=artex.exe"
 if not exist "%BIN%" (
 	echo [wachanga] executable not found: %BIN% 1>&2
 	exit /b 1

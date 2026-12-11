@@ -11,7 +11,43 @@ permissions:
   actions: write
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure runner git for SHA-256 repo
+        run: |
+          git config --global init.defaultObjectFormat sha256
+          git config --global extensions.objectformat sha256 || true
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build static frontend
+        run: |
+          set -euo pipefail
+          cd web
+          npm ci
+          npm run build:static
+          cd ..
+          mkdir -p server/webui/dist
+          cp -r web/out/. server/webui/dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webui-dist
+          path: server/webui/dist
+          if-no-files-found: error
+
   build:
+    needs: frontend
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -42,6 +78,12 @@ jobs:
           ref: ${{ github.ref }}
           fetch-depth: 1
 
+      - name: Download built frontend assets
+        uses: actions/download-artifact@v4
+        with:
+          name: webui-dist
+          path: server/webui/dist
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -57,18 +99,19 @@ jobs:
           bin="wachanga"; [ "${{ matrix.os }}" = "windows" ] && bin="wachanga.exe"
           tmpbin="artifacts/$bin"
           CGO_ENABLED=0 GOOS=${{ matrix.os }} GOARCH=${{ matrix.arch }} \
-            go build -trimpath \
+            go build -tags embedui -trimpath \
               -ldflags "-s -w -buildid= -X main.version=${ver}" \
               -o "$tmpbin" ./cmd/artex
           # Fail the job if the binary does not really target this matrix cell.
           go version -m "$tmpbin" | grep -q "GOOS=${{ matrix.os }}"
           go version -m "$tmpbin" | grep -q "GOARCH=${{ matrix.arch }}"
           # selfupdate expects assets named: wachanga-<ver>-<os>-<arch>.zip
-          # with a top-level dir containing the binary + config/start script.
+          # with a top-level dir containing the binary + config/start script + skills.
           pkgname="wachanga-${ver}-${{ matrix.os }}-${{ matrix.arch }}"
           pkgdir="artifacts/$pkgname"
           rm -rf "$pkgdir"; mkdir -p "$pkgdir"
           cp "$tmpbin" "$pkgdir/$bin"
+          cp -R skills "$pkgdir/" 2>/dev/null || true
           cp README.md config.example.json "$pkgdir/" 2>/dev/null || true
           if [ "${{ matrix.os }}" = "windows" ]; then cp start.bat "$pkgdir/"; else cp start.sh "$pkgdir/"; chmod +x "$pkgdir/start.sh"; fi
           ( cd artifacts && zip -q -r -9 "$pkgname.zip" "$pkgname" )

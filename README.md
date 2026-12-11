@@ -81,7 +81,7 @@ cd web && npm ci && npm run build:static && cd ..
 # 2) Copy to embedded directory
 cp -r web/out server/webui/dist
 # 3) Compile (-tags embedui to embed frontend)
-CGO_ENABLED=0 go build -tags embedui -o wachanga ./cmd/wachanga
+CGO_ENABLED=0 go build -tags embedui -o wachanga ./cmd/artex
 ./start.sh
 ```
 
