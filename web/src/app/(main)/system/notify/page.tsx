@@ -16,7 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import type { NotificationChannel, NotificationFilter, NotificationMeta, ChannelType as ChannelTypeType } from "@/lib/types";
+import type { NotificationChannel, NotificationFilter, NotificationMeta } from "@/lib/types";
 
 import {
   CHANNEL_FIELDS,
@@ -30,10 +30,11 @@ import {
   SEVERITY_OPTIONS,
   getRuntimeChannelTypes,
   setRuntimeChannelTypes,
+  type ChannelType as ChannelTypeFromComponents,
 } from "./_components/channel-fields";
 
-// Use the type from _components/channel-fields to avoid conflict
-type ChannelType = ChannelTypeType;
+// Use the type from _components/channel-fields
+type ChannelType = ChannelTypeFromComponents;
 import { ConfigField, FilterSummary } from "./_components/channel-form";
 import { DeliveryList } from "./_components/delivery-list";
 import { formatBacklog, StatTile } from "./_components/stat-tile";
@@ -92,11 +93,11 @@ export default function NotifyPage() {
       .catch((e) => toast.error("Failed to load channel list: " + (e as Error).message));
     // Also fetch full channel types (including field_defs) for admin management
     api
-      .get("/api/notify/channel-types")
+      .notifyListChannelTypes()
       .then((res: any) => {
-        if (res.channel_types) {
-          setChannelTypes(res.channel_types);
-          setRuntimeChannelTypes(res.channel_types);
+        if (res) {
+          setChannelTypes(res);
+          setRuntimeChannelTypes(res);
         }
       })
       .catch(() => {
