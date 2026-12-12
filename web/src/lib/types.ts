@@ -989,8 +989,28 @@ export interface NotificationChannel {
 // NotificationKind is the channel-kind metadata returned by /api/notify/meta.
 export interface NotificationKind {
   kind: string;
+  label?: string;
+  description?: string;
+  region?: string;
+  builtin?: boolean;
   default_rate_per_min: number;
   secret_keys: string[];
+}
+
+// NotificationChannelType is a channel type definition from notification_channel_types table.
+export interface NotificationChannelType {
+  id: number;
+  kind: string;
+  label: string;
+  description: string;
+  region: string;
+  enabled: boolean;
+  builtin: boolean;
+  default_rate_per_min: number;
+  secret_keys: string[];
+  field_defs: any[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface NotificationMeta {

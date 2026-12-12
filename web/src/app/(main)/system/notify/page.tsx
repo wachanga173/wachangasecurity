@@ -16,18 +16,24 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import type { NotificationChannel, NotificationFilter, NotificationMeta } from "@/lib/types";
+import type { NotificationChannel, NotificationFilter, NotificationMeta, ChannelType as ChannelTypeType } from "@/lib/types";
 
 import {
   CHANNEL_FIELDS,
   type ChannelForm,
   emptyForm,
   KIND_LABEL,
+  KIND_META,
   parseIDs,
   parseKeywords,
   parseKV,
   SEVERITY_OPTIONS,
+  getRuntimeChannelTypes,
+  setRuntimeChannelTypes,
 } from "./_components/channel-fields";
+
+// Use the type from _components/channel-fields to avoid conflict
+type ChannelType = ChannelTypeType;
 import { ConfigField, FilterSummary } from "./_components/channel-form";
 import { DeliveryList } from "./_components/delivery-list";
 import { formatBacklog, StatTile } from "./_components/stat-tile";
@@ -43,13 +49,16 @@ export default function NotifyPage() {
 
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<NotificationChannel | null>(null);
-  const [form, setForm] = React.useState<ChannelForm>(emptyForm("dingtalk"));
+  const [form, setForm] = React.useState<ChannelForm>(emptyForm("webhook"));
   const [saving, setSaving] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
 
   const [globalSaving, setGlobalSaving] = React.useState(false);
   const [baseURL, setBaseURL] = React.useState("");
   const [digestMin, setDigestMin] = React.useState("");
+
+  // Channel types from API (with fallback to built-ins)
+  const [channelTypes, setChannelTypes] = React.useState<ChannelType[]>([]);
 
   const load = React.useCallback(() => {
     api
@@ -58,6 +67,21 @@ export default function NotifyPage() {
         setMeta(m);
         setBaseURL(m.public_base_url);
         setDigestMin(m.digest_interval_min);
+        // Update runtime channel types from meta response (includes kinds from DB)
+        if (m.kinds) {
+          const types: ChannelType[] = m.kinds.map((k: any) => ({
+            kind: k.kind,
+            label: k.label ?? k.kind,
+            description: k.description ?? "",
+            region: k.region ?? "",
+            builtin: k.builtin ?? false,
+            default_rate_per_min: k.default_rate_per_min ?? 0,
+            secret_keys: k.secret_keys ?? [],
+            field_defs: [], // field_defs not in meta, loaded separately if needed
+          }));
+          setChannelTypes(types);
+          setRuntimeChannelTypes(types);
+        }
       })
       .catch((e) => toast.error("Failed to load push config: " + (e as Error).message));
     // Channel-list load failures must be surfaced: silent failure would render as "no channels at all",
@@ -66,6 +90,18 @@ export default function NotifyPage() {
       .notifyChannels()
       .then(setChannels)
       .catch((e) => toast.error("Failed to load channel list: " + (e as Error).message));
+    // Also fetch full channel types (including field_defs) for admin management
+    api
+      .get("/api/notify/channel-types")
+      .then((res: any) => {
+        if (res.channel_types) {
+          setChannelTypes(res.channel_types);
+          setRuntimeChannelTypes(res.channel_types);
+        }
+      })
+      .catch(() => {
+        // Silently fail - meta already provides basic kinds
+      });
   }, []);
   React.useEffect(() => {
     load();
@@ -80,7 +116,10 @@ export default function NotifyPage() {
 
   function openAdd() {
     setEditing(null);
-    setForm(emptyForm(meta?.kinds[0]?.kind ?? "dingtalk"));
+    // Prefer webhook (universal) as default, fall back to first available kind
+    const kinds = channelTypes.length > 0 ? channelTypes : (meta?.kinds ?? []);
+    const defaultKind = kinds.find((k: any) => k.kind === "webhook" && k.enabled !== false)?.kind ?? kinds.find((k: any) => k.enabled !== false)?.kind ?? "webhook";
+    setForm(emptyForm(defaultKind));
     setOpen(true);
   }
 
@@ -260,8 +299,10 @@ export default function NotifyPage() {
   }
 
   const fields = CHANNEL_FIELDS[form.kind] ?? [];
-  const secretKeys = new Set(meta?.kinds.find((k) => k.kind === form.kind)?.secret_keys ?? []);
-  const defaultRate = meta?.kinds.find((k) => k.kind === form.kind)?.default_rate_per_min ?? 0;
+  // Use channelTypes from API (already filtered to enabled) or fall back to meta.kinds
+  const kindsSource = channelTypes.length > 0 ? channelTypes : (meta?.kinds ?? []);
+  const secretKeys = new Set(kindsSource.find((k: any) => k.kind === form.kind)?.secret_keys ?? []);
+  const defaultRate = kindsSource.find((k: any) => k.kind === form.kind)?.default_rate_per_min ?? 0;
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
@@ -269,7 +310,7 @@ export default function NotifyPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Notifications</h1>
           <p className="text-muted-foreground text-sm">
-            Push findings to DingTalk / Feishu / WeCom and other channels · each channel can set its own push timing and filter rules
+            Push findings to DingTalk, Feishu/Lark, WeCom/WeChat Work, Telegram, Email, or any webhook (Slack, Discord, Teams, Mattermost, custom) · each channel can set its own push timing and filter rules
           </p>
         </div>
         {meta && (
@@ -416,7 +457,10 @@ export default function NotifyPage() {
           <SheetHeader>
             <SheetTitle>{editing ? editing.name : "Add notification channel"}</SheetTitle>
             <SheetDescription>
-              {KIND_LABEL[form.kind] ?? form.kind}
+              <div className="flex flex-col gap-0.5">
+                <span>{KIND_LABEL[form.kind] ?? form.kind}</span>
+                <span className="text-xs text-muted-foreground">{KIND_META[form.kind]?.description}</span>
+              </div>
               {defaultRate > 0 ? ` · default rate limit ${defaultRate}/min` : " · no limit"}
             </SheetDescription>
           </SheetHeader>
@@ -437,16 +481,27 @@ export default function NotifyPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {(meta?.kinds ?? []).map((k) => (
-                      <SelectItem key={k.kind} value={k.kind}>
-                        {KIND_LABEL[k.kind] ?? k.kind}
-                      </SelectItem>
-                    ))}
+                    {kindsSource
+                      .filter((k: any) => k.enabled !== false)
+                      .map((k: any) => (
+                        <SelectItem key={k.kind} value={k.kind}>
+                          <div className="flex flex-col gap-0.5">
+                            <span>{KIND_LABEL[k.kind] ?? k.kind}</span>
+                            <span className="text-xs text-muted-foreground">{KIND_META[k.kind]?.description ?? k.description}</span>
+                          </div>
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
                 {editing && (
                   <p className="text-muted-foreground text-xs">
                     Channel type cannot be changed — changing it means a different set of credentials; please create a new channel.
+                  </p>
+                )}
+                {!editing && (
+                  <p className="text-muted-foreground text-xs">
+                    {KIND_META[form.kind]?.description}
+                    {KIND_META[form.kind]?.region && ` · ${KIND_META[form.kind]?.region}`}
                   </p>
                 )}
               </div>
@@ -466,15 +521,21 @@ export default function NotifyPage() {
                   No form is defined for this channel yet (missing CHANNEL_FIELDS entry on the frontend) — please add it and retry.
                 </p>
               ) : (
-                fields.map((d) => (
-                  <ConfigField
-                    key={d.key}
-                    def={d}
-                    value={form.config[d.key]}
-                    isSecret={secretKeys.has(d.key)}
-                    onChange={(v) => setCfg(d.key, v)}
-                  />
-                ))
+                <>
+                  <div className="text-sm text-muted-foreground mb-2">
+                    {KIND_META[form.kind]?.description}
+                    {KIND_META[form.kind]?.region && ` · ${KIND_META[form.kind]?.region}`}
+                  </div>
+                  {fields.map((d) => (
+                    <ConfigField
+                      key={d.key}
+                      def={d}
+                      value={form.config[d.key]}
+                      isSecret={secretKeys.has(d.key)}
+                      onChange={(v) => setCfg(d.key, v)}
+                    />
+                  ))}
+                </>
               )}
 
               <div className="grid gap-2">

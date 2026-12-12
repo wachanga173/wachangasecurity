@@ -866,6 +866,20 @@ export const api = {
     ).then((r) => ({ ...r, deliveries: arr(r.deliveries) }));
   },
   notifyRetryDelivery: (id: number) => post<{ ok: boolean }>(`/notify/deliveries/${id}/retry`),
+  // Channel type management (configurable channel types from notification_channel_types table)
+  notifyListChannelTypes: () =>
+    get<{ channel_types: any[] }>(`/notify/channel-types`).then((r) => arr(r.channel_types)),
+  notifyUpdateChannelType: (payload: {
+    kind: string;
+    label: string;
+    description: string;
+    region: string;
+    enabled: boolean;
+    default_rate_per_min: number;
+    secret_keys: string[];
+    field_defs: any[];
+  }) => post<{ ok: boolean; kind: string }>(`/notify/channel-types`, payload),
+  notifyDeleteChannelType: (kind: string) => del<{ ok: boolean }>(`/notify/channel-types/${kind}`),
   report: async (task?: string) => {
     if (MOCK) return mockReport(task);
     const token = getToken();

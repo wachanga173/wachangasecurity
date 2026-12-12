@@ -65,6 +65,77 @@ type NotificationChannel struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// NotificationChannelType is a channel type definition (metadata for UI, not a channel instance).
+type NotificationChannelType struct {
+	ID                int64           `json:"id"`
+	Kind              string          `json:"kind"`
+	Label             string          `json:"label"`
+	Description       string          `json:"description"`
+	Region            string          `json:"region"`
+	Enabled           bool            `json:"enabled"`
+	Builtin           bool            `json:"builtin"`
+	DefaultRatePerMin int             `json:"default_rate_per_min"`
+	SecretKeys        json.RawMessage `json:"secret_keys"`
+	FieldDefs         json.RawMessage `json:"field_defs"`
+	CreatedAt         time.Time       `json:"created_at"`
+	UpdatedAt         time.Time       `json:"updated_at"`
+}
+
+// ListNotificationChannelTypes returns all channel type definitions, ordered by kind.
+func (d *DB) ListNotificationChannelTypes(ctx context.Context) ([]*NotificationChannelType, error) {
+	rows, err := d.QueryContext(ctx, `SELECT id, kind, label, description, region, enabled, builtin, default_rate_per_min, secret_keys, field_defs, created_at, updated_at FROM notification_channel_types ORDER BY kind`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*NotificationChannelType
+	for rows.Next() {
+		var ct NotificationChannelType
+		if err := rows.Scan(&ct.ID, &ct.Kind, &ct.Label, &ct.Description, &ct.Region, &ct.Enabled, &ct.Builtin, &ct.DefaultRatePerMin, &ct.SecretKeys, &ct.FieldDefs, &ct.CreatedAt, &ct.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, &ct)
+	}
+	return out, nil
+}
+
+// GetNotificationChannelType returns a channel type by kind.
+func (d *DB) GetNotificationChannelType(ctx context.Context, kind string) (*NotificationChannelType, error) {
+	var ct NotificationChannelType
+	err := d.QueryRowContext(ctx, `SELECT id, kind, label, description, region, enabled, builtin, default_rate_per_min, secret_keys, field_defs, created_at, updated_at FROM notification_channel_types WHERE kind = $1`, kind).Scan(&ct.ID, &ct.Kind, &ct.Label, &ct.Description, &ct.Region, &ct.Enabled, &ct.Builtin, &ct.DefaultRatePerMin, &ct.SecretKeys, &ct.FieldDefs, &ct.CreatedAt, &ct.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &ct, nil
+}
+
+// UpsertNotificationChannelType inserts or updates a channel type definition.
+func (d *DB) UpsertNotificationChannelType(ctx context.Context, ct *NotificationChannelType) (int64, error) {
+	var id int64
+	err := d.QueryRowContext(ctx, `
+		INSERT INTO notification_channel_types (kind, label, description, region, enabled, builtin, default_rate_per_min, secret_keys, field_defs)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		ON CONFLICT (kind) DO UPDATE SET
+			label = EXCLUDED.label,
+			description = EXCLUDED.description,
+			region = EXCLUDED.region,
+			enabled = EXCLUDED.enabled,
+			builtin = EXCLUDED.builtin,
+			default_rate_per_min = EXCLUDED.default_rate_per_min,
+			secret_keys = EXCLUDED.secret_keys,
+			field_defs = EXCLUDED.field_defs,
+			updated_at = now()
+		RETURNING id
+	`, ct.Kind, ct.Label, ct.Description, ct.Region, ct.Enabled, ct.Builtin, ct.DefaultRatePerMin, ct.SecretKeys, ct.FieldDefs).Scan(&id)
+	return id, err
+}
+
+// DeleteNotificationChannelType deletes a channel type (only non-builtin).
+func (d *DB) DeleteNotificationChannelType(ctx context.Context, kind string) error {
+	_, err := d.ExecContext(ctx, `DELETE FROM notification_channel_types WHERE kind = $1 AND builtin = false`, kind)
+	return err
+}
+
 // IsEnabled returns whether channel is enabled; if Enabled is nil (not loaded), treat as enabled.
 func (c *NotificationChannel) IsEnabled() bool { return c.Enabled == nil || *c.Enabled }
 

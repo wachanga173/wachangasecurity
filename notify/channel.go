@@ -49,16 +49,41 @@ type Channel interface {
 	DestinationKeys() []string
 }
 
-// registry is the channel registry. Deliberately uses explicit literals instead of
-// init() auto-registration: this way "what channels exist" is visible in one place,
-// and adding a channel exposes omissions at compile time, not via runtime side effects.
-var registry = map[string]Channel{
+// BuiltinChannels is the set of built-in channel implementations.
+// These are the Go implementations that exist in this package.
+// Keys are the channel kind identifiers.
+var BuiltinChannels = map[string]Channel{
 	KindDingTalk: dingTalkChannel{},
 	KindFeishu:   feishuChannel{},
 	KindWeCom:    weComChannel{},
 	KindWebhook:  webhookChannel{},
 	KindTelegram: telegramChannel{},
 	KindEmail:    emailChannel{},
+}
+
+// registry is the runtime channel registry. It starts with BuiltinChannels
+// and can be extended at startup from DB-configured channel types.
+// Custom webhook variants (builtin=false) reuse the webhookChannel implementation.
+var registry = make(map[string]Channel)
+
+// RegisterChannel registers a channel implementation for a kind.
+// Called at startup for builtins and for custom webhook variants loaded from DB.
+func RegisterChannel(kind string, ch Channel) {
+	registry[kind] = ch
+}
+
+// InitRegistry initializes the registry with built-in channels.
+// Call this once at server startup before loading custom types from DB.
+func InitRegistry() {
+	for k, v := range BuiltinChannels {
+		registry[k] = v
+	}
+}
+
+// RegisterCustomWebhook registers a custom webhook variant that reuses the webhookChannel implementation.
+// The kind must be unique and not conflict with builtins.
+func RegisterCustomWebhook(kind string) {
+	registry[kind] = webhookChannel{}
 }
 
 // Get gets channel implementation by type.
@@ -78,6 +103,16 @@ func ValidKind(kind string) bool {
 func Kinds() []string {
 	out := make([]string, 0, len(registry))
 	for k := range registry {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// BuiltinKinds returns only the built-in channel kinds (for validation).
+func BuiltinKinds() []string {
+	out := make([]string, 0, len(BuiltinChannels))
+	for k := range BuiltinChannels {
 		out = append(out, k)
 	}
 	sort.Strings(out)

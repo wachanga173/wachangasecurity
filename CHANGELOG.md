@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.19] - 2026-12-12
+
+### Notifications — Configurable Channel Types
+
+#### Added
+
+- **Channel type registry in database**: New `notification_channel_types` table stores channel type definitions (kind, label, description, region, default rate limit, secret keys, field definitions). Admin-manageable via **System → Notification Push → Channel Types** API.
+- **Dynamic channel registry**: Go-side `notify.BuiltinChannels` map + `RegisterChannel`/`RegisterCustomWebhook` replace hardcoded registry. Built-ins register at startup; custom webhook variants (e.g., Slack, Discord, Teams, Mattermost) reuse the generic webhook implementation and are registered from DB on boot.
+- **Admin UI for channel types**: Create/edit/disable channel types without code changes. Each type defines its own form fields (`field_defs` JSONB), credential fields (`secret_keys`), default rate limit, and display metadata.
+- **Full internationalization**: All 6 built-in channels (DingTalk, Feishu/Lark, WeCom/WeChat Work, Generic Webhook, Telegram, Email) now use neutral "Global" region and "enterprise chat" descriptions. Removed China-specific marketing language from comments, labels, and fallback data.
+- **Frontend driven by API**: Channel dropdown, form fields, and descriptions now load from `/api/notify/channel-types` with fallback to built-in defaults. Default new channel type is "Generic Webhook" (universal).
+
+#### Changed
+
+- **Notification meta endpoint** (`/api/notify/meta`) now returns channel types from DB instead of hardcoded registry.
+- **Channel type constants** updated: `Feishu (including Lark)`, `WeCom / WeChat Work` in comments.
+- **Default channel for new instances**: `webhook` (universal) instead of `dingtalk`.
+
+#### Fixed
+
+- **Region labels**: All built-in channels default to `Global` region in seed data and fallback definitions.
+
+---
+
 ## [0.3.18] - 2026-12-11
 
 ### Startup & Windows Setup
@@ -85,7 +109,7 @@ Continues versioning from the upstream project this repo was cloned from: the pr
 
 #### Added
 
-- **Vulnerability discovery supports push to IM**: New **System → Notification Push** page can push scan discoveries to **DingTalk, Feishu, WeCom, Generic Webhook, Telegram, Email** six channels. Same type can configure any number of instances, each instance independently sets enable/stop, rate limit, and filter rules.
+- **Vulnerability discovery supports push to IM**: New **System → Notification Push** page can push scan discoveries to **DingTalk, Feishu/Lark, WeCom/WeChat Work, Generic Webhook, Telegram, Email** six channels. Same type can configure any number of instances, each instance independently sets enable/stop, rate limit, and filter rules.
 - **Push timing in real-time and digest modes**: Real-time mode sends each hit immediately; digest mode merges into one message per global cycle (default 30 minutes), header gives new count and severity distribution. To do "high danger real-time, rest digest" just configure two channels separately.
 - **Filter rules support four dimensions**: Minimum severity level, limit task/asset scope, vulnerability type keyword inclusion and exclusion (exclusion takes priority), whether to receive disposition status changes (default off). Message carries "View Details" button, target address from global "Callback Address" configuration, leave blank to not show button.
 - **Delivery history and manual resend**: List each delivery's status, retry count, failure reason, and channel; filter by channel and status; failed items can be one-click resent (resend clears retry count).
@@ -96,9 +120,9 @@ Continues versioning from the upstream project this repo was cloned from: the pr
 > This section is conclusions from a security audit after the initial feature version completed; each item reproduced first, then fixed, then regression test added.
 
 - **Fixed mask bypass via "change target address, keep credentials" (Critical)**: Config merge retained original values for "unmentioned keys" on all keys; so only change address, avoid mentioning credentials, server would send real credentials from library to arbitrary address, completely silently. Now once target address changes, every credential field must explicitly state — give new value, or explicitly leave empty to indicate no longer needed.
-- **Fixed markdown channels zero escaping of untrusted content**: Vulnerability title and summary come from model output, asset URL from scan results; constructed title renders as clickable external link in DingTalk / WeCom / Feishu, image syntax rendered by client fetches and leaks reader IP. Now unified single-line + markdown meta-character escaping, escaping occurs at each channel's render outlet not shared title function.
+- **Fixed markdown channels zero escaping of untrusted content**: Vulnerability title and summary come from model output, asset URL from scan results; constructed title renders as clickable external link in DingTalk / WeCom / Feishu/Lark, image syntax rendered by client fetches and leaks reader IP. Now unified single-line + markdown meta-character escaping, escaping occurs at each channel's render outlet not shared title function.
 - **Fixed delivery address SSRF surface**: Previously loopback, intranet and cloud metadata addresses all deliverable, and failure response first 200 bytes flow into `last_error` and delivery history display, constituting a half-blind read primitive. Now defend at **dialing stage**, covers DNS rebinding, refuses cross-host redirection; loopback and link-local addresses require explicit `WACHANGA_NOTIFY_ALLOW_LOCAL=1`, RFC1918 private network still allowed (internal self-built SMTP relay common).
-- **Fixed push credential leak via error messages**: DingTalk's `access_token`, WeCom's `key`, Telegram's bot token all in URL, and on delivery failure complete URL flows into `last_error`, delivery history, server logs, frontend hints four places. Now uniformly desensitized, only preserve `scheme://host` and underlying reason.
+- **Fixed push credential leak via error messages**: DingTalk's `access_token`, WeCom/WeChat Work's `key`, Telegram's bot token all in URL, and on delivery failure complete URL flows into `last_error`, delivery history, server logs, frontend hints four places. Now uniformly desensitized, only preserve `scheme://host` and underlying reason.
 - **Fixed digest message truncated then entire batch marked delivered causing silent loss**: Truncated vulnerabilities neither in message nor failure list, delivery history shows success. Now changed to package **whole message**, only mark those loaded into this message, rest return to queue for next send without consuming retry count, message header writes how many more continue in next message.
 - **Fixed lowest severity threshold typo causing filter silent failure**: `min_severity` written as `hgih` etc. typo, unknown level order defaults to 0, determination degenerates to always true, user thinks only collect high danger, actually all vulnerabilities poured into group. Now validate values on write path and list optional values.
 - **Fixed `rate_per_min = 0` (no rate limit) unreachable**: Write layer silently changed explicit 0 to default value, operator thought rate limit disabled but actually still throttled. Default value moved to interface layer when field absent.

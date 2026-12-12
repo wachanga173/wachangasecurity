@@ -8,8 +8,8 @@ package notify
 // Channel type identifiers. Values are also the valid set for notification_channels.kind, whitelist-validated by the server side (same as findings.status, no DB CHECK, for easier future channel addition).
 const (
 	KindDingTalk = "dingtalk" // DingTalk custom robot
-	KindFeishu   = "feishu"   // Feishu (including Lark) custom robot
-	KindWeCom    = "wecom"    // WeCom group robot
+	KindFeishu   = "feishu"   // Feishu / Lark custom robot
+	KindWeCom    = "wecom"    // WeCom / WeChat Work group robot
 	KindWebhook  = "webhook"  // Generic webhook: custom method/headers/JSON template
 	KindTelegram = "telegram" // Telegram Bot API
 	KindEmail    = "email"    // SMTP email

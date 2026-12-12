@@ -1293,6 +1293,33 @@ CREATE TRIGGER trg_task_intercept_rules_upd BEFORE UPDATE ON task_intercept_rule
 -- 一条配错的 webhook filter条件就能污染/中止事务，导致vuln存不进去。
 --
 --   notification_channels   渠道实例config(可变、含凭据、UI 管理)
+--   notification_channel_types  渠道类型定义(可配置、管理启用/禁用、字段元数据)
+--   notification_events     event事实(写vuln事务内盲插，含渲染快照)
+--   notification_deliveries 投递任务(事务外 fan-out 产生，承载status/retry/batch)
+-- =====================================================================
+
+-- 渠道类型定义：让管理员在UI里启用/禁用内置渠道、调整显示名、描述、默认速率、字段元数据。
+-- 内置渠道(6种)在 server 启动时自动同步/注册到此表；新增内置渠道只需在 Go 侧实现 Channel 接口并注册到 notify.BuiltinChannels。
+-- 自定义 webhook 变体可由管理员在此表直接新建，复用 generic webhook 发送逻辑，仅字段/模板不同。
+CREATE TABLE IF NOT EXISTS notification_channel_types (
+    id              BIGSERIAL PRIMARY KEY,
+    kind            TEXT NOT NULL UNIQUE,              -- e.g. dingtalk, feishu, wecom, webhook, telegram, email, webhook_slack, webhook_discord...
+    label           TEXT NOT NULL,                     -- UI 显示名：DingTalk, Feishu/Lark, Slack Webhook...
+    description     TEXT NOT NULL DEFAULT '',          -- UI 提示：DingTalk custom bot (enterprise chat, China)
+    region          TEXT NOT NULL DEFAULT '',          -- China / Global / Universal
+    enabled         BOOLEAN NOT NULL DEFAULT true,     -- 是否在下拉菜单显示
+    builtin         BOOLEAN NOT NULL DEFAULT false,    -- true=内置实现(Go 侧有 Channel 实现)，false=自定义 webhook 变体
+    default_rate_per_min INTEGER NOT NULL DEFAULT 20, -- 默认每分钟限速
+    secret_keys     JSONB NOT NULL DEFAULT '[]',       -- ["webhook","secret"] 等，前端据此渲染密码框
+    field_defs      JSONB NOT NULL DEFAULT '[]',       -- 字段定义，前端据此渲染表单：[{key,label,kind,placeholder,help,options...}]
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+DROP TRIGGER IF EXISTS trg_notification_channel_types_upd ON notification_channel_types;
+CREATE TRIGGER trg_notification_channel_types_upd BEFORE UPDATE ON notification_channel_types
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+--   notification_channels   渠道实例config(可变、含凭据、UI 管理)
 --   notification_events     event事实(写vuln事务内盲插，含渲染快照)
 --   notification_deliveries 投递任务(事务外 fan-out 产生，承载status/retry/batch)
 -- =====================================================================

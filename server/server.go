@@ -226,6 +226,9 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		if err := s.seedFindingRetester(); err != nil {
 			log.Printf("[retester] seed: %v", err)
 		}
+		// Initialize notification channel types: register builtins, load custom types from DB,
+		// and register custom webhook variants.
+		go s.initNotificationChannelTypes()
 		go s.evidenceStore().RunGC(s.ctx)
 		s.seedPythonInterpreter()     // custom script tool: at startup detect the python interpreter and store it (only when empty)
 		go newScheduler(s).Run(s.ctx) // P3 trigger scheduling (timer/finding/goal events), custom agents only
@@ -814,6 +817,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/notify/channels/{id}", s.notifyUpdateChannel)
 	mux.HandleFunc("DELETE /api/notify/channels/{id}", s.notifyDeleteChannel)
 	mux.HandleFunc("POST /api/notify/channels/{id}/test", s.notifyTestChannel)
+	// Channel type management (configurable channel types)
+	mux.HandleFunc("GET /api/notify/channel-types", s.notifyListChannelTypes)
+	mux.HandleFunc("POST /api/notify/channel-types", s.notifyUpdateChannelType)
+	mux.HandleFunc("DELETE /api/notify/channel-types/", s.notifyDeleteChannelType)
 	mux.HandleFunc("GET /api/notify/deliveries", s.notifyListDeliveries)
 	mux.HandleFunc("POST /api/notify/deliveries/{id}/retry", s.notifyRetryDelivery)
 	mux.HandleFunc("POST /api/settings/web-search/test", s.testWebSearch)
