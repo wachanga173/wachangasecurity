@@ -507,6 +507,7 @@ func (s *Server) seedOrchestrationTools() {
 	s.seedReporterAgent()             // pre-seed the "report writing" agent + tool bindings + finding trigger (one-shot)
 	s.upgradeReporterTriggerMessage() // backfill migration for old DBs: have the reporter pass back evidence_version (one-shot)
 	s.seedFindingTrafficTools()       // add optional evidence params and read-only evidence tools, keeping user configuration
+	s.migrateFindingTrafficToolsToEnglish()
 	s.seedFindingWorkflowTools()
 	// Note: pentest's default tool bindings need no migration — BuiltinToolSeeds seeds
 	// list_assets/insert_assets/report_finding/list_findings/list_companies together with
