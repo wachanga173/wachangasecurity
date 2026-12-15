@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+### New Built-in Agents
+
+#### Ronin Agent (Chat-Driven)
+- New built-in **Ronin** agent (`key: ronin`) — a masterless offensive operative for solo full-chain pentesting: recon → initial access → privilege escalation → lateral movement → persistence → exfiltration → cleanup.
+- Interactive Shell enabled by default (persistent PTY sessions for `msfconsole`, SSH, REPLs).
+- Unlimited run duration (`run_seconds: 0`).
+- Toolset: asset management (`list_assets`, `insert_assets`), vulnerability reporting (`addFinding`, `list_findings`), company scope (`list_companies`).
+- Custom operator doctrine prompt emphasizing depth-over-breadth, adversarial self-check, concrete evidence, and autonomous execution.
+
+#### Pentest Agent (Updated)
+- Completely rewritten prompt with detailed playbook covering: injection (SQLi, NoSQL, command, SSTI), auth/session (JWT, OAuth, MFA, session), access control (IDOR/BOLA, method tampering, role confusion), file handling (upload bypass, traversal/LFI, XXE, archive extraction), SSRF, deserialization, race/logic, client-side (XSS, CSP, postMessage), cache/infrastructure, GraphQL.
+- Structured bypass ladder, serial chaining on real output, independent verification requirements, incremental recording conventions, and judgment/wrap-up discipline.
+
+### Traffic Capture Viewer (New Page)
+- **Global Traffic page** at `/function/traffic` — paginated, sortable table of all captured HTTP exchanges.
+- Filters: host picker (with counts), method, status code, URL/body/path search, response size range, sort field/order, page size.
+- Row click opens full request/response in dialog (`TrafficEvidenceViewer`).
+- Host deletion via dropdown; two-click "Delete ALL traffic" confirmation.
+- All filter state persisted in URL query params (shareable/bookmarkable).
+- Status badge shows proxy address and capture enabled/disabled state.
+
+### Configuration
+- Both new agents default to **no LLM profile binding** — they follow the pool failover chain (active profile → priority-ordered fallbacks) automatically.
+
+---
+
 ## [0.3.19] - 2026-12-12
 
 ### Notifications — Configurable Channel Types

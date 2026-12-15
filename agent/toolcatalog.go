@@ -54,6 +54,9 @@ func builtinToolsByAgent() map[string][]actool.CoreTool {
 		// report vuln / query vuln / query companies. New DBs seeded from this; old DBs
 		// migrated via seedPentestDefaultBindings.
 		"pentest": {ts.listAssets(), ts.insertAssets(), ts.addFinding(), ts.listFindings(), ts.listCompanies()},
+		// ronin (masterless offensive operative) — same core pentest toolset as pentest:
+		// asset/query, vuln reporting, company scope. Full recon→exploit→verify solo.
+		"ronin": {ts.listAssets(), ts.insertAssets(), ts.addFinding(), ts.listFindings(), ts.listCompanies()},
 	}
 }
 
@@ -73,7 +76,7 @@ var defaultUnbound = map[string]bool{"goal_met": true}
 // tools in defaultUnbound forced to empty binding.
 func BuiltinToolSeeds() []ToolSeed {
 	byAgent := builtinToolsByAgent()
-	order := []string{"mainagent", "goals", "planner", "worker", "auto", "pentest"}
+	order := []string{"mainagent", "goals", "planner", "worker", "auto", "pentest", "ronin"}
 
 	type acc struct {
 		tool   actool.CoreTool

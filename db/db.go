@@ -211,6 +211,8 @@ var builtinAgents = []builtinAgent{
 	{"auto", "Auto", "assistant", "Platform assistant: use tools to manage tasks (create/view/pause/give hints) and assets, and create/modify skills, custom tools, MCP.", nil, false, nil},
 	// pentest: built-in "standalone pentest" agent. Driven from the conversation page, one person walks the full pentest chain from recon to wrap-up, planning, executing and validating by themselves. Interactive shell on by default.
 	{"pentest", "Pentest", "assistant", "Standalone pentest agent: one person walks the full chain from recon → finding the attack surface → deep exploitation → validation → wrap-up, planning, executing and adversarially validating by themselves.", nil, true, intp(0)},
+	// ronin: built-in "Ronin" agent. Driven from the conversation page, a masterless operative for offensive security. Interactive shell on by default.
+	{"ronin", "Ronin", "assistant", "Masterless offensive operative: recon, exploit, post-exploit, and persistence — solo, no handler. You plan, execute, and verify alone.", nil, true, intp(0)},
 }
 
 // seedBuiltins inserts the fixed built-in agents and their variable catalog (idempotent).
