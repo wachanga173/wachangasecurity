@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-16
+
+### External Tools Registry (New UI)
+- **System → External Tools** page: scan for installed CLI tools (Metasploit, nmap, sqlmap, nuclei, ffuf, gobuster, hydra, john, hashcat, Burp, ZAP, Python, Bash, PowerShell) and register them with one click.
+- Auto-detects common install paths on Windows and Unix.
+- Manual registration for custom paths.
+- Creates `kind=shell` custom tools that appear as Bash environment hints for agents with Interactive Shell enabled (Ronin, Pentest, Worker, Planner, Main, Auto).
+- Agents see registered tools in their Bash description and can launch them via `shell_open`.
+
+---
+
 ## [0.4.0] - 2026-12-15
 
 ### New Built-in Agents
@@ -31,13 +42,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Configuration
 - Both new agents default to **no LLM profile binding** — they follow the pool failover chain (active profile → priority-ordered fallbacks) automatically.
-
-### External Tools Registry (New UI)
-- **System → External Tools** page: scan for installed CLI tools (Metasploit, nmap, sqlmap, nuclei, ffuf, gobuster, hydra, john, hashcat, Burp, ZAP, Python, Bash, PowerShell) and register them with one click.
-- Auto-detects common install paths on Windows and Unix.
-- Manual registration for custom paths.
-- Creates `kind=shell` custom tools that appear as Bash environment hints for agents with Interactive Shell enabled (Ronin, Pentest, Worker, Planner, Main, Auto).
-- Agents see registered tools in their Bash description and can launch them via `shell_open`.
 
 ---
 
