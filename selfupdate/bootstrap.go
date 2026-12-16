@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -216,6 +217,14 @@ func swap(p Paths) error {
 		}
 		return fmt.Errorf("install new version: %w", err)
 	}
+
+	// Windows: strip Mark of the Web (Zone.Identifier ADS) from the new binary so SmartScreen
+	// doesn't block it as "downloaded from internet". The staged file inherits the MotW from
+	// the download; after rename, the current exe would carry it and be treated as untrusted.
+	if runtime.GOOS == "windows" {
+		_ = os.Remove(p.Current + ":Zone.Identifier")
+	}
+
 	_ = os.Remove(p.Sum)
 	return nil
 }

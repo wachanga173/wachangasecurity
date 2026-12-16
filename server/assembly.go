@@ -290,10 +290,34 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 		// shell hints: user-defined kind="shell" tools are not callable — they are
 		// environment declarations that tell the model which command-line tools are
 		// installed. Collect the ones bound to this agent and append to Bash's description.
+		// The root path is stored internally for agent executable discovery but NOT shown
+		// in hints since users organize folders differently.
 		var shellHints []string
 		for _, row := range rows {
 			if row.Kind == "shell" && row.Enabled && contains(row.Agents, agentKey) {
-				shellHints = append(shellHints, "- "+row.Key+": "+row.Description)
+				// Parse Exec field - new format: {"root_path": "...", "default_args": "..."}
+				// Old format (backward compat): just the command string
+				defaultArgs := ""
+				if len(row.Exec) > 0 {
+					var execData map[string]string
+					if err := json.Unmarshal(row.Exec, &execData); err == nil {
+						defaultArgs = execData["default_args"]
+					} else {
+						// Old format: Exec contains the full command as a JSON string
+						var oldCmd string
+						if err := json.Unmarshal(row.Exec, &oldCmd); err == nil {
+							parts := strings.SplitN(strings.TrimSpace(oldCmd), " ", 2)
+							if len(parts) > 1 {
+								defaultArgs = parts[1]
+							}
+						}
+					}
+				}
+				hint := "- " + row.Key + ": " + row.Description
+				if defaultArgs != "" {
+					hint += " [default args: " + defaultArgs + "]"
+				}
+				shellHints = append(shellHints, hint)
 			}
 		}
 		if len(shellHints) > 0 {

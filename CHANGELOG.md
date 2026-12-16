@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-16
+
+### Changed
+- **External Tools: Root directory registration** — External tools now accept a root installation directory (e.g., `C:\tools\sqlmap` or `/opt/nuclei`) instead of a specific executable path. The agent discovers the executable at runtime, making registration work regardless of how users organize their tool folders.
+- **External Tools: Documentation-first UI** — Removed per-tool "Register" buttons. Each tool now shows an info button (ℹ️) with comprehensive documentation: what it is, how it works, how to install, root path examples, executables included, and typical usage.
+
+### Fixed
+- **Windows Self-Update: SmartScreen block** — Strips Mark of the Web (Zone.Identifier alternate data stream) from the swapped binary after update, preventing "application has not made the new version known to be a valid update" errors on Windows.
+- **External Tools: Registration error** — Fixed UX where users had to enter a path before clicking a specific tool's register button. Now uses a single "Add Manually" dialog for any tool.
+
+---
+
 ## [0.4.2] - 2026-12-16
 
 ### Changed

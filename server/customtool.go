@@ -579,6 +579,8 @@ writeJSON(w, 200, []ExternalToolScanResult{})
 }
 
 // pgCreateExternalTool registers a new external tool as a kind=shell custom tool.
+// The path parameter is now the ROOT installation directory (not the executable).
+// The agent will discover the actual executable from this root path.
 func (s *Server) pgCreateExternalTool(w http.ResponseWriter, r *http.Request) {
 	pg := s.pg(w)
 	if pg == nil {
@@ -587,7 +589,7 @@ func (s *Server) pgCreateExternalTool(w http.ResponseWriter, r *http.Request) {
 
 	type req struct {
 		Key          string   `json:"key"`
-		Path         string   `json:"path"`
+		Path         string   `json:"path"` // root installation directory
 		Description  string   `json:"description"`
 		DefaultArgs  string   `json:"default_args"`
 		Agents       []string `json:"agents"`
@@ -608,7 +610,7 @@ func (s *Server) pgCreateExternalTool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Path == "" {
-		writeErr(w, 400, "path is required")
+		writeErr(w, 400, "root path is required")
 		return
 	}
 	if body.Description == "" {
@@ -622,15 +624,17 @@ func (s *Server) pgCreateExternalTool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Build the shell command with default args
-	execCmd := body.Path
-	if strings.TrimSpace(body.DefaultArgs) != "" {
-		execCmd = body.Path + " " + body.DefaultArgs
+	// Store the root path in Exec field (as JSON string for backward compatibility)
+	// Format: {"root_path": "/path/to/tool", "default_args": "-q"}
+	execData := map[string]string{
+		"root_path":    body.Path,
+		"default_args": body.DefaultArgs,
 	}
+	execJSON, _ := json.Marshal(execData)
 
 	if err := pg.CreateCustomTool(&db.Tool{
 		Key: body.Key, Description: body.Description, Schema: json.RawMessage("{}"),
-		Agents: body.Agents, Enabled: true, Kind: "shell", Exec: json.RawMessage(`"` + execCmd + `"`),
+		Agents: body.Agents, Enabled: true, Kind: "shell", Exec: execJSON,
 	}); err != nil {
 		writeErr(w, 500, err.Error())
 		return
