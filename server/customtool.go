@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -573,101 +572,10 @@ func (s *Server) pgScanExternalTools(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Known external tools (matches frontend KNOWN_TOOLS)
-	defs := []ExternalToolDefinition{
-		{Name: "msfconsole", DisplayName: "Metasploit Framework", Description: "Penetration testing framework",
-			WindowsPaths: []string{`C:\metasploit-framework\bin\msfconsole.bat`, `C:\Program Files\Metasploit Framework\bin\msfconsole.bat`, `C:\tools\metasploit-framework\bin\msfconsole.bat`},
-			UnixPaths: []string{`/opt/metasploit-framework/bin/msfconsole`, `/usr/local/bin/msfconsole`, `/usr/bin/msfconsole`},
-			DefaultArgs: "-q", Category: "Exploitation"},
-		{Name: "nmap", DisplayName: "Nmap", Description: "Network exploration and security auditing",
-			WindowsPaths: []string{`C:\Program Files (x86)\Nmap\nmap.exe`, `C:\Program Files\Nmap\nmap.exe`, `C:\tools\nmap\nmap.exe`},
-			UnixPaths: []string{`/usr/bin/nmap`, `/usr/local/bin/nmap`, `/opt/homebrew/bin/nmap`},
-			Category: "Reconnaissance"},
-		{Name: "sqlmap", DisplayName: "sqlmap", Description: "Automatic SQL injection and database takeover",
-			WindowsPaths: []string{`C:\Python312\Scripts\sqlmap.exe`, `C:\tools\sqlmap\sqlmap.py`, `C:\sqlmap\sqlmap.py`},
-			UnixPaths: []string{`/usr/bin/sqlmap`, `/usr/local/bin/sqlmap`, `/opt/sqlmap/sqlmap.py`},
-			Category: "Exploitation"},
-		{Name: "ffuf", DisplayName: "ffuf", Description: "Fast web fuzzer",
-			WindowsPaths: []string{`C:\tools\ffuf\ffuf.exe`, `C:\go\bin\ffuf.exe`},
-			UnixPaths: []string{`/usr/bin/ffuf`, `/usr/local/bin/ffuf`, `/opt/ffuf/ffuf`, `$(go env GOPATH)/bin/ffuf`},
-			Category: "Reconnaissance"},
-		{Name: "nuclei", DisplayName: "Nuclei", Description: "Vulnerability scanner based on templates",
-			WindowsPaths: []string{`C:\tools\nuclei\nuclei.exe`, `C:\go\bin\nuclei.exe`},
-			UnixPaths: []string{`/usr/bin/nuclei`, `/usr/local/bin/nuclei`, `/opt/nuclei/nuclei`, `$(go env GOPATH)/bin/nuclei`},
-			Category: "Scanning"},
-		{Name: "gobuster", DisplayName: "Gobuster", Description: "Directory/file & DNS busting",
-			WindowsPaths: []string{`C:\tools\gobuster\gobuster.exe`, `C:\go\bin\gobuster.exe`},
-			UnixPaths: []string{`/usr/bin/gobuster`, `/usr/local/bin/gobuster`, `/opt/gobuster/gobuster`, `$(go env GOPATH)/bin/gobuster`},
-			Category: "Reconnaissance"},
-		{Name: "hydra", DisplayName: "Hydra", Description: "Parallelized login cracker",
-			WindowsPaths: []string{`C:\tools\hydra\hydra.exe`},
-			UnixPaths: []string{`/usr/bin/hydra`, `/usr/local/bin/hydra`},
-			Category: "Credential Attacks"},
-		{Name: "john", DisplayName: "John the Ripper", Description: "Password cracker",
-			WindowsPaths: []string{`C:\tools\john\run\john.exe`},
-			UnixPaths: []string{`/usr/bin/john`, `/usr/local/bin/john`, `/opt/john/run/john`},
-			Category: "Credential Attacks"},
-		{Name: "hashcat", DisplayName: "Hashcat", Description: "Advanced password recovery",
-			WindowsPaths: []string{`C:\tools\hashcat\hashcat.exe`},
-			UnixPaths: []string{`/usr/bin/hashcat`, `/usr/local/bin/hashcat`},
-			Category: "Credential Attacks"},
-		{Name: "burpsuite", DisplayName: "Burp Suite", Description: "Web application security testing",
-			WindowsPaths: []string{`C:\Program Files\BurpSuiteCommunity\BurpSuiteCommunity.exe`, `C:\Program Files\BurpSuiteProfessional\BurpSuitePro.exe`},
-			UnixPaths: []string{`/usr/bin/burpsuite`, `/opt/BurpSuiteCommunity/BurpSuiteCommunity`, `/opt/BurpSuitePro/BurpSuitePro`},
-			Category: "Web Testing"},
-		{Name: "zap", DisplayName: "OWASP ZAP", Description: "Web application security scanner",
-			WindowsPaths: []string{`C:\Program Files\ZAP\zap.exe`, `C:\ZAP\zap.exe`},
-			UnixPaths: []string{`/usr/bin/zaproxy`, `/opt/zaproxy/zap.sh`},
-			Category: "Web Testing"},
-		{Name: "python3", DisplayName: "Python 3", Description: "Python interpreter",
-			WindowsPaths: []string{`C:\Python312\python.exe`, `C:\Python311\python.exe`, `C:\Python310\python.exe`, `C:\tools\python\python.exe`},
-			UnixPaths: []string{`/usr/bin/python3`, `/usr/local/bin/python3`, `/opt/homebrew/bin/python3`},
-			Category: "Scripting"},
-		{Name: "bash", DisplayName: "Bash", Description: "Bourne Again Shell",
-			WindowsPaths: []string{`C:\Program Files\Git\bin\bash.exe`, `C:\msys64\usr\bin\bash.exe`},
-			UnixPaths: []string{`/bin/bash`, `/usr/bin/bash`},
-			Category: "Scripting"},
-		{Name: "powershell", DisplayName: "PowerShell", Description: "PowerShell Core",
-			WindowsPaths: []string{`C:\Program Files\PowerShell\7\pwsh.exe`, `C:\Program Files\PowerShell\6\pwsh.exe`, `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`},
-			UnixPaths: []string{`/usr/bin/pwsh`, `/usr/local/bin/pwsh`},
-			Category: "Scripting"},
-	}
 
-	isWindows := runtime.GOOS == "windows"
-	var results []ExternalToolScanResult
-
-	for _, def := range defs {
-		var searchPaths []string
-		if isWindows {
-			searchPaths = def.WindowsPaths
-		} else {
-			searchPaths = def.UnixPaths
-		}
-
-		var foundPath string
-		var possiblePaths []string
-		for _, p := range searchPaths {
-			expanded := os.ExpandEnv(p)
-			possiblePaths = append(possiblePaths, expanded)
-			if _, err := os.Stat(expanded); err == nil {
-				foundPath = expanded
-				break
-			}
-		}
-
-		results = append(results, ExternalToolScanResult{
-			Key:           def.Name,
-			DisplayName:   def.DisplayName,
-			Description:   def.Description,
-			FoundPath:     foundPath,
-			PossiblePaths: possiblePaths,
-			DefaultArgs:   def.DefaultArgs,
-			Category:      def.Category,
-			IsRegistered:  registered[def.Name],
-		})
-	}
-
-	writeJSON(w, 200, results)
+	// Scan endpoint disabled - external tools are now manually registered only.
+// Return empty list.
+writeJSON(w, 200, []ExternalToolScanResult{})
 }
 
 // pgCreateExternalTool registers a new external tool as a kind=shell custom tool.

@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-16
+
+### Changed
+- **External Tools: Manual-only registration (breaking change)** — The automatic scan endpoint has been removed. External tools are now registered manually only, providing a more stable and predictable experience:
+  - Removed `GET /api/external-tools/scan` endpoint
+  - Removed dynamic PATH-based discovery logic (no more `where.exe`/`which` calls)
+  - Removed hardcoded path lists for all 14 common tools
+  - UI now shows a curated list of 13 common tools (Metasploit, nmap, sqlmap, etc.) with metadata only
+  - Users manually provide the full executable path when registering
+  - "Add Manually" dialog is now the primary registration method
+  - This eliminates scan failures, false positives, and "page could not load" crashes
+
+### Fixed
+- **External Tools page stability**: Robust error handling for manual registration
+- **View in Tools button**: Fixed missing Link child causing page crashes
+
+---
+
 ## [0.4.1] - 2026-12-16
 
 ### External Tools Registry (New UI)
