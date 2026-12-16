@@ -1266,6 +1266,18 @@ export interface Tool {
   calls?: number; // persistent runtime invocation count (older APIs may omit it)
 }
 
+// External tool scan result (from /external-tools/scan)
+export interface ExternalToolScanResult {
+  key: string;
+  display_name: string;
+  description: string;
+  found_path?: string;
+  possible_paths: string[];
+  default_args?: string;
+  category: string;
+  is_registered: boolean;
+}
+
 // ---- Stats ----
 export interface Stats {
   assets: number;

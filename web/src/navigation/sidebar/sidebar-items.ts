@@ -87,6 +87,7 @@ export const sidebarItems: NavGroup[] = [
       { id: "mcp", title: "MCP", url: "/system/mcp", icon: Plug },
       { id: "skills", title: "Skill", url: "/system/skills", icon: Sparkles },
       { id: "tools", title: "Tools", url: "/system/tools", icon: Wrench },
+      { id: "external-tools", title: "External Tools", url: "/system/external-tools", icon: FolderOpen },
       { id: "notify", title: "Notifications", url: "/system/notify", icon: BellRing },
       { id: "intercept", title: "Intercept Rules", url: "/system/intercept", icon: ShieldAlert },
       { id: "asset-intercept", title: "Asset Intercept", url: "/system/intercept/assets", icon: Ban },

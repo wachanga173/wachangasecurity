@@ -104,6 +104,7 @@ import type {
   UsageStats,
   WorkspaceFile,
   WorkspaceListing,
+  ExternalToolScanResult,
 } from "@/lib/types";
 
 function getToken(): string | null {
@@ -1117,6 +1118,11 @@ export const api = {
   testCustomTool: (body: { kind: string; exec: Record<string, unknown>; params: Record<string, unknown> }) =>
     post<{ output: string; is_error: boolean }>("/tools/custom/test", body),
   detectPython: () => post<{ python_interpreter: string }>("/settings/python/detect", {}),
+
+  // ---- external tools (kind=shell) ----
+  scanExternalTools: () => get<ExternalToolScanResult[]>("/external-tools/scan").then((r) => arr(r)),
+  createExternalTool: (t: { key: string; path: string; description: string; default_args?: string; agents?: string[] }) =>
+    post<{ key: string }>("/external-tools", t),
 
   // ---- mcp ----
   mcpServers: () => get<{ servers: MCPServer[] }>("/mcp").then((r) => arr(r.servers)),
