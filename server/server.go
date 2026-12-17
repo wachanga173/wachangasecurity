@@ -3550,6 +3550,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		changed = true
+		// Per-profile ChatAgents cache proxy settings; invalidate so they pick up the new capture state.
+		s.invalidateProfileAgents()
 	}
 	if req.GlobalProxy != nil {
 		// Validation failure (bad scheme/host) is a client error, not a 500.
