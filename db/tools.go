@@ -112,8 +112,19 @@ func (d *DB) RefreshToolDefaults(key, desc string, schema json.RawMessage) error
 func scanTool(rows interface{ Scan(...any) error }) (*Tool, error) {
 	var t Tool
 	var agents []byte
-	if err := rows.Scan(&t.Key, &t.System, &t.Description, &t.Schema, &agents, &t.Enabled, &t.Kind, &t.Exec, &t.Deferred, &t.CurrentVersion, &t.LatestVersion, &t.UpdateAvailable, &t.LastUpdateCheck); err != nil {
+	var currentVersion, latestVersion sql.NullString
+	var updateAvailable sql.NullBool
+	if err := rows.Scan(&t.Key, &t.System, &t.Description, &t.Schema, &agents, &t.Enabled, &t.Kind, &t.Exec, &t.Deferred, &currentVersion, &latestVersion, &updateAvailable, &t.LastUpdateCheck); err != nil {
 		return nil, err
+	}
+	if currentVersion.Valid {
+		t.CurrentVersion = currentVersion.String
+	}
+	if latestVersion.Valid {
+		t.LatestVersion = latestVersion.String
+	}
+	if updateAvailable.Valid {
+		t.UpdateAvailable = updateAvailable.Bool
 	}
 	if len(agents) > 0 {
 		_ = json.Unmarshal(agents, &t.Agents)
