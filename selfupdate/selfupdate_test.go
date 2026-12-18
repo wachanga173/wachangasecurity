@@ -457,3 +457,21 @@ func TestSettleIsNoopWithoutMarker(t *testing.T) {
 		t.Error("无标记时 settle 不应影响任何文件")
 	}
 }
+
+func TestParseSumsNormalizesPaths(t *testing.T) {
+	raw := strings.Join([]string{
+		"f96f141d7b0afe0f65ec63b2f9e8c3e43d263f9b4315c7e8fecb4cece2279911  artifacts/wachanga-0.4.5-windows-amd64.zip",
+		"6afb47c3fd16e8ec0de5113a057a269b333de7f33c44270ca776da3b87cf1f85 *wachanga-0.4.5-linux-amd64.zip",
+		"not-a-hash  wachanga-0.4.5-darwin-amd64.zip",
+	}, "\n")
+	sums := parseSums(raw)
+	if got := sums["wachanga-0.4.5-windows-amd64.zip"]; got != "f96f141d7b0afe0f65ec63b2f9e8c3e43d263f9b4315c7e8fecb4cece2279911" {
+		t.Fatalf("windows sum = %q", got)
+	}
+	if got := sums["wachanga-0.4.5-linux-amd64.zip"]; got != "6afb47c3fd16e8ec0de5113a057a269b333de7f33c44270ca776da3b87cf1f85" {
+		t.Fatalf("linux sum = %q", got)
+	}
+	if _, ok := sums["wachanga-0.4.5-darwin-amd64.zip"]; ok {
+		t.Fatal("invalid hash line should be ignored")
+	}
+}

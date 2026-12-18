@@ -162,7 +162,8 @@ func parseSums(raw string) map[string]string {
 			continue
 		}
 		name := strings.TrimPrefix(fields[1], "*")
-		if name == "" {
+		name = path.Base(strings.ReplaceAll(name, "\\", "/"))
+		if name == "" || name == "." {
 			continue
 		}
 		out[name] = strings.ToLower(fields[0])

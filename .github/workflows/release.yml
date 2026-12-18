@@ -138,7 +138,7 @@ jobs:
       - name: Assemble SHA256SUMS
         run: |
           mkdir -p release
-          sha256sum artifacts/wachanga-*.zip > release/SHA256SUMS
+          ( cd artifacts && sha256sum wachanga-*.zip ) > release/SHA256SUMS
           test -s release/SHA256SUMS
 
       - name: Create Release

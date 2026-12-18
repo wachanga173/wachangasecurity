@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-18
+
+### Fixed
+- **Self-Update Checksum Manifest (`SHA256SUMS`)** — Fixed [.github/workflows/release.yml](.github/workflows/release.yml) to generate `SHA256SUMS` from inside `artifacts/` without the `artifacts/` path prefix so existing binaries can verify and install updates cleanly.
+- **Self-Update Manifest Path Normalization** — Updated `parseSums` in `selfupdate/stage.go` to normalize any directory prefixes via `path.Base`.
+
 ## [0.4.5] - 2026-12-18
 
 ### Added
