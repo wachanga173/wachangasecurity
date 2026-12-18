@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - **Exploit Tool Version Display** — System → Tools page now shows current/latest version, update availability badge, and "Check for updates" button
 - **Exploit Tool Updater Registration** — Auto-registers updaters with correct install paths from External Tools registry on startup
+- **System Tools Scan Error** — Fixed `scanTool` in `db/tools.go` to scan all 13 columns (was only 9), resolving the SQL scan mismatch that prevented built-in exploit tools (nuclei, sqlmap, metasploit, ffuf, gobuster, wapiti) from appearing in System → Tools page
 
 ---
 
