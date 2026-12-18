@@ -1131,6 +1131,7 @@ export const api = {
   scanExternalTools: () => get<ExternalToolScanResult[]>("/external-tools/scan").then((r) => arr(r)),
   createExternalTool: (t: { key: string; path: string; description: string; default_args?: string; agents?: string[] }) =>
     post<{ key: string }>("/external-tools", t),
+  deleteExternalTool: (key: string) => del<{ deleted: string }>(`/external-tools/${key}`),
 
   // ---- mcp ----
   mcpServers: () => get<{ servers: MCPServer[] }>("/mcp").then((r) => arr(r.servers)),

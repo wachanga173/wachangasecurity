@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-18
+
+### Added
+- **Executable Discovery (`norma/tool/resolve.go`)** — Added `ResolveExecutable`, `FindPython`, `SetPythonFinder`, and `PTYSupported` to automatically discover exact binaries and scripts (`.exe`, `.bat`, `.cmd`, `.ps1`, `.py`, `.sh`, `bin/`, `Scripts/`, and nested release directories) from a configured `root_path` or system `PATH`.
+- **Exploit Tool Execution** — Implemented `execute()` and CLI argument builders (`buildExploitCLIArgs`) for all 6 built-in exploit tools (`nuclei`, `sqlmap`, `metasploit`, `ffuf`, `gobuster`, `wapiti`), resolving paths dynamically from the runtime updater registry or `PATH`.
+- **External Tools Deletion Endpoint** — Added `DELETE /api/external-tools/{key}` to unregister external tools or clear `exec.root_path` on built-in exploit tools without removing system rows.
+
+### Changed
+- **Exploit Tools Wired into `AllDomainTools()`** — Added the 6 built-in exploit tools to `ToolSet.AllDomainTools()` so `ToolResolve` injects them into `pentest`, `ronin`, `auto`, and custom agents at runtime.
+- **Actionable External Tool Hints & Discovery** — `ToolResolve` Bash hints and `discover_external_tools` now surface `root_path`, resolved `executable_path`, exact `command_prefix` (`invoke`), Python interpreter, and `pty_supported` status; `discover_external_tools` is bound by default to `auto`, `pentest`, `ronin`, `worker`, `planner`, and `mainagent`.
+- **External Tools Registration** — `POST /api/external-tools` now updates `exec.root_path` and runtime updaters in place for built-in exploit tools and existing `kind=shell` tools instead of failing with `409 Conflict`, and the External Tools UI displays `Root Path` and supports all enabled agents.
+
+### Fixed
+- **Windows Interactive Shell Gate** — Gated `ShellSessionTools()` injection on `PTYSupported()` so Windows agents do not receive unsupported `shell_open` PTY tools.
+- **Exploit Tool Updaters** — Registered `POST /api/tools/{key}/check-update`, synchronized updater registration across both `system=true` and `system=false` tools on startup, added mutex protection to `exploitUpdaterRegistry`, and fixed `.py`/folder resolution in all 6 `*Updater.GetCurrentVersion` implementations.
+- **Test Suite & Scope Normalization Fixes** — Fixed `ParseAutoScopeLine` case-insensitive `"filing"` matching, `Manager.Cleanup()` process wait on Windows, and repaired pre-existing broken tests across `agent`, `db`, `notify`, `server`, and `norma/tool`.
+
 ## [0.4.4] - 2026-12-17
 
 ### Added

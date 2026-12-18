@@ -1,11 +1,8 @@
 package db
 
 import (
-	"errors"
 	"fmt"
-	"sync"
 	"testing"
-	"time"
 )
 
 func TestTaskLifecycleAndDeleteCascade(t *testing.T) {
@@ -148,3 +145,21 @@ func TestTaskDeleteCascadeAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	hostSet := make(map[string]bool, len(hosts))
+	for _, h := range hosts {
+		hostSet[h] = true
+	}
+	if !hostSet[fmt.Sprintf("delete-%d.example.test", first.ID)] || !hostSet[sharedDomain] {
+		t.Fatalf("unexpected task hosts: %+v", hosts)
+	}
+
+	if err := d.DeleteTask(first.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := assets.GetByIDs([]int64{exclusiveID}); err != nil || len(got) != 0 {
+		t.Fatalf("exclusive asset survived task delete: %+v err=%v", got, err)
+	}
+	if got, err := assets.GetByIDs([]int64{sharedID, protectedID}); err != nil || len(got) != 2 {
+		t.Fatalf("shared/other-anchored assets were deleted: %+v err=%v", got, err)
+	}
+}

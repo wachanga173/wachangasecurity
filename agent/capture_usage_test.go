@@ -98,3 +98,21 @@ func assertCapturedResultUsage(t *testing.T, activities []db.Activity, input, ou
 		if activity.Kind != "result" {
 			continue
 		}
+		results++
+		if activity.InputTokens == nil || *activity.InputTokens != input {
+			t.Fatalf("InputTokens=%v, want %d", activity.InputTokens, input)
+		}
+		if activity.OutputTokens == nil || *activity.OutputTokens != output {
+			t.Fatalf("OutputTokens=%v, want %d", activity.OutputTokens, output)
+		}
+		if activity.CacheReadTokens == nil || *activity.CacheReadTokens != read {
+			t.Fatalf("CacheReadTokens=%v, want %d", activity.CacheReadTokens, read)
+		}
+		if activity.CacheWriteTokens == nil || *activity.CacheWriteTokens != write {
+			t.Fatalf("CacheWriteTokens=%v, want %d", activity.CacheWriteTokens, write)
+		}
+	}
+	if results != 1 {
+		t.Fatalf("result activity count=%d, want 1", results)
+	}
+}

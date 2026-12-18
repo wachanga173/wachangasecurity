@@ -48,7 +48,7 @@ func TestCreateCompanyRejectsNormalizedDuplicateWithoutChangingScope(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = m.pg.Companies().DeleteCompany(companyID) }()
+	defer func() { _, _ = m.pg.Companies().DeleteCompanyWithAssets(companyID, false) }()
 
 	s := &Server{m: m}
 	body, err := json.Marshal(map[string]any{
@@ -81,7 +81,7 @@ func TestDeleteCompanyRefreshesLiveTaskCompanyIDs(t *testing.T) {
 	defer m.Close()
 
 	companyID, _, err := m.pg.Companies().UpsertCompany(
-		fmt.Sprintf("Delete Company DTO %d", time.Now().UnixNano()), "",
+		fmt.Sprintf("Delete Company DTO %d", time.Now().UnixNano()), nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestCompanyScopeHTTPErrorClassificationAndBounds(t *testing.T) {
 			Added int   `json:"scope_added"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &created)
-		defer func() { _ = m.pg.Companies().DeleteCompany(created.ID) }()
+		defer func() { _, _ = m.pg.Companies().DeleteCompanyWithAssets(created.ID, false) }()
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -223,12 +223,12 @@ func TestDeleteCompanyRejectsBadJSONAndReportsMissing(t *testing.T) {
 	s := &Server{m: m}
 
 	companyID, _, err := m.pg.Companies().UpsertCompany(
-		fmt.Sprintf("Delete JSON Company %d", time.Now().UnixNano()), "",
+		fmt.Sprintf("Delete JSON Company %d", time.Now().UnixNano()), nil,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = m.pg.Companies().DeleteCompany(companyID) }()
+	defer func() { _, _ = m.pg.Companies().DeleteCompanyWithAssets(companyID, false) }()
 
 	for _, body := range []string{`{"delete_assets":`, `{}` + `{}`} {
 		req := httptest.NewRequest(http.MethodDelete, "/api/companies/1", strings.NewReader(body))

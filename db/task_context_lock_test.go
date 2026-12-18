@@ -96,7 +96,59 @@ func TestTaskLLMProfileMutationsLockTaskBeforeProfile(t *testing.T) {
 	}
 
 	got, err := d.GetTask(task.ID)
+	if err != nil || got == nil {
+		t.Fatalf("GetTask: %v", err)
+	}
+}
+
+func openSingleConnectionTestDB(t *testing.T, dsn string) (*DB, int) {
+	t.Helper()
+	d, err := Open(dsn)
 	if err != nil {
 		t.Fatal(err)
+	}
+	d.SetMaxOpenConns(1)
+	d.SetMaxIdleConns(1)
+	t.Cleanup(func() { _ = d.Close() })
+	var pid int
+	if err := d.QueryRow(`SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	return d, pid
+}
+
+func waitForBackendBlock(d *DB, pid int, done <-chan error) error {
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-done:
+			return fmt.Errorf("mutation returned early while lock was held: %v", err)
+		default:
+		}
+		var waitType sql.NullString
+		if err := d.QueryRow(`SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1`, pid).Scan(&waitType); err == nil && waitType.String == "Lock" {
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return fmt.Errorf("backend %d did not enter Lock wait state", pid)
+}
+
+func assertProfilesUnlocked(t *testing.T, d *DB, ids ...int64) {
+	t.Helper()
+	var count int
+	for _, id := range ids {
+		if err := d.QueryRow(`SELECT count(*) FROM pg_locks WHERE relation='llm_profiles'::regclass AND mode LIKE '%Exclusive%' AND granted`).Scan(&count); err == nil && count > 0 {
+			t.Fatalf("profile %d unexpectedly locked", id)
+		}
+	}
+}
+
+func waitForMutationResult(done <-chan error) error {
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(3 * time.Second):
+		return fmt.Errorf("mutation timed out")
 	}
 }

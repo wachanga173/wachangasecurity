@@ -14,11 +14,11 @@ func TestAssetUpsertWaitsForCompanyScopeMutation(t *testing.T) {
 
 	stamp := time.Now().UnixNano()
 	domain := fmt.Sprintf("scope-lock-%d.example", stamp)
-	oldCompany, _, err := companies.UpsertCompany(fmt.Sprintf("Scope Lock Old %d", stamp), "")
+	oldCompany, _, err := companies.UpsertCompany(fmt.Sprintf("Scope Lock Old %d", stamp), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	newCompany, _, err := companies.UpsertCompany(fmt.Sprintf("Scope Lock New %d", stamp), "")
+	newCompany, _, err := companies.UpsertCompany(fmt.Sprintf("Scope Lock New %d", stamp), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestAssetUpsertWaitsForCompanyScopeMutation(t *testing.T) {
 	if _, err := mutation.Exec(`DELETE FROM company_scope WHERE company_id=$1 AND kind='domain' AND domain=$2`, oldCompany, domain); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := insertScopeRuleTx(mutation, newCompany, ParsedScope{
+	if _, err := companies.insertScopeRule(mutation, newCompany, ParsedScope{
 		Kind: "domain", Domain: domain, Raw: domain,
 	}, "test"); err != nil {
 		t.Fatal(err)
@@ -93,11 +93,11 @@ func TestResolveAndRecomputeUseStableCompanyIDTieBreak(t *testing.T) {
 	defer d.Close()
 
 	stamp := time.Now().UnixNano()
-	first, _, err := companies.UpsertCompany(fmt.Sprintf("Tie Break First %d", stamp), "")
+	first, _, err := companies.UpsertCompany(fmt.Sprintf("Tie Break First %d", stamp), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := companies.UpsertCompany(fmt.Sprintf("Tie Break Second %d", stamp), "")
+	second, _, err := companies.UpsertCompany(fmt.Sprintf("Tie Break Second %d", stamp), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,9 +133,9 @@ func TestResolveAndRecomputeUseStableCompanyIDTieBreak(t *testing.T) {
 			t.Fatalf("%s resolve=%v want lowest company id %d", label, got, want)
 		}
 	}
-	got, err := companies.ResolveCompany(domain, "")
+	got, err := companies.ResolveCompanyWithICP(domain, "", "")
 	assertResolved("domain", got, err)
-	got, err = companies.ResolveCompany("", ip)
+	got, err = companies.ResolveCompanyWithICP("", ip, "")
 	assertResolved("network", got, err)
 	got, err = companies.ResolveCompanyWithICP("", "", icp)
 	assertResolved("icp", got, err)
@@ -188,7 +188,7 @@ func TestCompanyScopeLimitsAndCheckedErrors(t *testing.T) {
 	d, _, companies := testSetup(t)
 	defer d.Close()
 	stamp := time.Now().UnixNano()
-	companyID, _, err := companies.UpsertCompany(fmt.Sprintf("Scope Limits %d", stamp), "")
+	companyID, _, err := companies.UpsertCompany(fmt.Sprintf("Scope Limits %d", stamp), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

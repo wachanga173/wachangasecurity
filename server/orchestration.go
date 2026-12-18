@@ -480,11 +480,15 @@ func (s *Server) seedOrchestrationTools() {
 	// operate the platform). SeedTool only takes effect on first insert; rows already
 	// seeded in old databases are backfilled by seedAutoDefaultBindings.
 	autoAgents, _ := json.Marshal([]string{"auto"})
+	externalToolReaders := json.RawMessage(`["auto","pentest","ronin","worker","planner","mainagent"]`)
 	for _, t := range s.orchestrationTools() {
 		schema, _ := json.Marshal(t.InputSchema())
 		bindings := autoAgents
-		if t.Name() == "bind_finding_traffic" {
+		switch t.Name() {
+		case "bind_finding_traffic":
 			bindings = json.RawMessage(`["reporter"]`)
+		case "discover_external_tools":
+			bindings = externalToolReaders
 		}
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}
@@ -510,6 +514,7 @@ func (s *Server) seedOrchestrationTools() {
 	s.seedFindingTrafficTools()       // add optional evidence params and read-only evidence tools, keeping user configuration
 	s.migrateFindingTrafficToolsToEnglish()
 	s.seedFindingWorkflowTools()
+	s.seedDiscoverExternalToolsBindings()
 	// Note: pentest's default tool bindings need no migration — BuiltinToolSeeds seeds
 	// list_assets/insert_assets/report_finding/list_findings/list_companies together with
 	// pentest on fresh init (the project has no old databases, so no migration is done).
@@ -521,7 +526,7 @@ func (s *Server) seedOrchestrationTools() {
 // reaches an old DB otherwise. Preserves each tool's agent binding + enabled flag.
 // Bump the flag whenever these tools' schemas/descriptions change in code.
 func (s *Server) refreshBuiltinToolSchemas() {
-	const flag = "tool_schema_refresh_v7_list_facts_paging"
+	const flag = "tool_schema_refresh_v8_discover_external_tools"
 	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
 		return
 	}
@@ -948,6 +953,23 @@ func (s *Server) seedAutoDefaultBindings() {
 	if err := s.m.pg.AddAgentToToolBinding("auto", keys); err != nil {
 		log.Printf("[auto] failed to apply default bindings: %v", err)
 		return
+	}
+	_ = s.m.pg.SetSetting(flag, "true")
+}
+
+// seedDiscoverExternalToolsBindings ensures existing DBs bind
+// discover_external_tools to all agents that invoke CLI tools (pentest, ronin,
+// worker, planner, mainagent, auto), once.
+func (s *Server) seedDiscoverExternalToolsBindings() {
+	const flag = "discover_external_tools_bind_v1"
+	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
+		return
+	}
+	for _, ak := range []string{"auto", "pentest", "ronin", "worker", "planner", "mainagent"} {
+		if err := s.m.pg.AddAgentToToolBinding(ak, []string{"discover_external_tools"}); err != nil {
+			log.Printf("[tools] failed to bind discover_external_tools to %s: %v", ak, err)
+			return
+		}
 	}
 	_ = s.m.pg.SetSetting(flag, "true")
 }

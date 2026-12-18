@@ -259,3 +259,13 @@ UPDATE tools SET description=$2, schema=$3, agents=$4, enabled=$5 WHERE key=$1`,
 		key, desc, schema, agents, enabled)
 	return err
 }
+
+// UpdateToolExec updates only the exec JSONB column of a tool (e.g. saving or
+// clearing root_path / default_args for a built-in exploit tool).
+func (d *DB) UpdateToolExec(key string, exec json.RawMessage) error {
+	if len(exec) == 0 {
+		exec = json.RawMessage("{}")
+	}
+	_, err := d.Exec(`UPDATE tools SET exec=$2 WHERE key=$1`, key, exec)
+	return err
+}

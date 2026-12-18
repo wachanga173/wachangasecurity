@@ -613,14 +613,9 @@ func (s *Server) pgCreateExternalTool(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "root path is required")
 		return
 	}
-	if body.Description == "" {
+	exist, _ := pg.GetTool(body.Key)
+	if body.Description == "" && (exist == nil || !exist.System) {
 		writeErr(w, 400, "description is required")
-		return
-	}
-
-	// Check if already exists
-	if exist, _ := pg.GetTool(body.Key); exist != nil {
-		writeErr(w, 409, "key already exists (built-in or custom tool)")
 		return
 	}
 
@@ -632,6 +627,47 @@ func (s *Server) pgCreateExternalTool(w http.ResponseWriter, r *http.Request) {
 	}
 	execJSON, _ := json.Marshal(execData)
 
+	// Check if already exists:
+	// - Built-in exploit tools (nuclei, sqlmap, metasploit, ffuf, gobuster, wapiti):
+	//   update their exec.root_path/default_args and merge any selected agents.
+	// - Existing kind=shell external tools: update root_path/description/args/agents in place.
+	// - Other existing tools: reject with 409.
+	if exist != nil {
+		if exist.System && isBuiltinExploitKey(body.Key) {
+			if err := pg.UpdateToolExec(body.Key, execJSON); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			for _, ak := range body.Agents {
+				if err := pg.AddAgentToToolBinding(ak, []string{body.Key}); err != nil {
+					writeErr(w, 500, err.Error())
+					return
+				}
+			}
+			registerExploitUpdater(body.Key, body.Path)
+			writeJSON(w, 200, map[string]any{"key": body.Key, "updated_builtin": true})
+			return
+		}
+		if !exist.System && exist.Kind == "shell" {
+			agents := body.Agents
+			if len(agents) == 0 {
+				agents = exist.Agents
+			}
+			if err := pg.UpdateCustomTool(&db.Tool{
+				Key: body.Key, Description: body.Description, Schema: exist.Schema,
+				Agents: agents, Enabled: true, Kind: "shell", Exec: execJSON,
+			}); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			registerExploitUpdater(body.Key, body.Path)
+			writeJSON(w, 200, map[string]any{"key": body.Key, "updated": true})
+			return
+		}
+		writeErr(w, 409, "key already exists (built-in or custom tool)")
+		return
+	}
+
 	if err := pg.CreateCustomTool(&db.Tool{
 		Key: body.Key, Description: body.Description, Schema: json.RawMessage("{}"),
 		Agents: body.Agents, Enabled: true, Kind: "shell", Exec: execJSON,
@@ -639,6 +675,45 @@ func (s *Server) pgCreateExternalTool(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	registerExploitUpdater(body.Key, body.Path)
 
 	writeJSON(w, 200, map[string]any{"key": body.Key})
+}
+
+// pgDeleteExternalTool removes a kind=shell custom tool or clears exec.root_path
+// on a built-in exploit tool without deleting the system tool row.
+func (s *Server) pgDeleteExternalTool(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	key := r.PathValue("key")
+	exist, err := pg.GetTool(key)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if exist == nil {
+		writeErr(w, 404, "tool not found: "+key)
+		return
+	}
+	if exist.System {
+		if !isBuiltinExploitKey(key) {
+			writeErr(w, 400, "cannot unregister non-exploit system tool")
+			return
+		}
+		if err := pg.UpdateToolExec(key, json.RawMessage("{}")); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		registerExploitUpdater(key, "")
+		writeJSON(w, 200, map[string]any{"deleted": key})
+		return
+	}
+	if err := pg.DeleteCustomTool(key); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	registerExploitUpdater(key, "")
+	writeJSON(w, 200, map[string]any{"deleted": key})
 }

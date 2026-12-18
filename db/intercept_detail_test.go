@@ -107,9 +107,9 @@ func TestInterceptDetails(t *testing.T) {
 		if err := d.CompleteIntercept(id, "run2", "call2", "succeeded", "ok", false); err != nil {
 			t.Fatal(err)
 		}
-		got, _ := d.GetInterceptDetail(id)
-		if got.Status != "timeout" || got.Audit.EffectiveAction != "allow" || got.Audit.ExecutionStatus != "succeeded" {
-			t.Fatal("timeout action lost")
+		got, err = d.GetInterceptDetail(id)
+		if err != nil || got.Status != "timeout" || got.Audit.EffectiveAction != "allow" || got.Audit.ExecutionStatus != "succeeded" {
+			t.Fatalf("timeout action lost: got=%+v err=%v", got, err)
 		}
 	})
 	t.Run("archive compatibility", func(t *testing.T) {

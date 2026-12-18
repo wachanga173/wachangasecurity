@@ -157,7 +157,7 @@ func ParseAutoScopeLine(line string) (ParsedScope, error) {
 	// (see companies.go kind='icp' attribution query), so this text is classified as keyword.
 	lower := strings.ToLower(raw)
 	if !strings.ContainsAny(raw, ".．.") &&
-		(strings.Contains(lower, "icp") || strings.Contains(raw, "filing")) {
+		(strings.Contains(lower, "icp") || strings.Contains(lower, "filing")) {
 		return ParseScopeInput(ScopeInput{Kind: "icp", Value: raw})
 	}
 	return ParseScopeInput(ScopeInput{Kind: "keyword", Value: raw})

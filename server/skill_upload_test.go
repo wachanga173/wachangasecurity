@@ -21,7 +21,7 @@ func TestValidSkillName(t *testing.T) {
 	ok := []string{"web-recon", "a", "nuclei2", "unicode-skill", "port-scan-x", "jaskill"}
 	bad := []string{
 		"", "Web-Recon", "-lead", "trail-", "dou--ble", "has space", "unicode skill",
-		"dot.name", "a/b", `a\b`, "..", ".", "unicode/skill", "sk\x00ill", "unicode-rtl",
+		"dot.name", "a/b", `a\b`, "..", ".", "unicode/skill", "sk\x00ill", "name\u202ertl",
 		strings.Repeat("a", 65), "1abc", "unicode-skill!",
 	}
 	for _, n := range ok {
@@ -47,13 +47,13 @@ func TestSkillRelPath(t *testing.T) {
 	}
 	for in, want := range ok {
 		got, msg := skillRelPath(in)
-		if msg != "" || got != want {
+		if msg != "" || filepath.ToSlash(got) != want {
 			t.Errorf("skillRelPath(%q) = (%q, %q), want (%q, \"\")", in, got, msg, want)
 		}
 	}
 	bad := []string{
 		"", "../etc/passwd", "a/../../b", "/abs/path", "a//b", `..\..\x`,
-		"%2e%2e/x", "a\x00b", "unicode name.md", "unicode-rtl.md", "a#b.md", "a?b.md",
+		"%2e%2e/x", "a\x00b", "unicode\u00a0name.md", "name\u202ertl.md", "a#b.md", "a?b.md",
 		"a:b.md", string([]byte{0xd6, 0xd0}) + ".md", // raw GBK bytes: invalid UTF-8
 		strings.Repeat("a", maxSkillPathLen+1),
 	}

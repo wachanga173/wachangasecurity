@@ -2,7 +2,6 @@ package db
 
 import (
 	"testing"
-	"time"
 )
 
 // A profile's retry override must survive a full round trip through the real
@@ -98,3 +97,24 @@ func TestLLMRetryPolicyRoundTrip(t *testing.T) {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
 	defer d.Close()
+
+	_, _ = d.Exec(`DELETE FROM settings WHERE key=$1`, settingLLMRetryPolicy)
+	if got := d.LLMRetryPolicy(); got != (LLMRetryPolicy{}) {
+		t.Fatalf("unset policy=%+v, want zero", got)
+	}
+
+	want := LLMRetryPolicy{
+		Connect: RetryRule{Attempts: 5, IntervalMS: 2000},
+		Empty:   RetryRule{Attempts: -1},
+		Stream:  RetryRule{Attempts: 2, IntervalMS: 500},
+		Breaker: RetryRule{Attempts: 4, IntervalMS: 60000},
+		Intent:  RetryRule{Attempts: 3, IntervalMS: 1000},
+	}
+	if err := d.SetLLMRetryPolicy(want); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM settings WHERE key=$1`, settingLLMRetryPolicy) })
+	if got := d.LLMRetryPolicy(); got != want {
+		t.Fatalf("round-trip policy=%+v, want %+v", got, want)
+	}
+}

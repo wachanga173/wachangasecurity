@@ -682,12 +682,21 @@ func (t *ToolSet) MainAgentTools() []actool.CoreTool {
 
 // AllDomainTools returns the union of all domain tools across all agent types,
 // deduped by name (mainagent order wins). Used by the server to build a registry
-// for injecting domain tools into agents (Auto, custom) that don't own a per-task
-// ToolSet. The caller provides real stores; tools are callable at taskID=0 scope.
+// for injecting domain tools into agents (Auto, pentest, ronin, custom) that
+// don't own a per-task ToolSet. The caller provides real stores; tools are
+// callable at taskID=0 scope.
 func (t *ToolSet) AllDomainTools() []actool.CoreTool {
 	seen := map[string]bool{}
 	var out []actool.CoreTool
 	all := append(append(t.MainAgentTools(), t.PlannerTools()...), t.WorkerTools()...)
+	all = append(all,
+		actool.NucleiTool(""),
+		actool.SQLMapTool(""),
+		actool.MetasploitTool(""),
+		actool.FFUFTool(""),
+		actool.GobusterTool(""),
+		actool.WapitiTool(""),
+	)
 	for _, tool := range all {
 		if !seen[tool.Name()] {
 			seen[tool.Name()] = true

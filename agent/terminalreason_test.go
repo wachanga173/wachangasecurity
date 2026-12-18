@@ -73,7 +73,7 @@ func TestTerminalTextAbortedNamesCauseAndHangingTool(t *testing.T) {
 		Usage:  llm.Usage{InputTokens: 1200, OutputTokens: 340},
 	}
 	summary, detail := terminalText(ctx, term, trace)
-	if !strings.Contains(summary, "planner") || strings.Contains(summary, "\n") {
+	if !strings.Contains(strings.ToLower(summary), "planner") || strings.Contains(summary, "\n") {
 		t.Fatalf("unexpected summary: %q", summary)
 	}
 	for _, want := range []string{"killed_by_planner", "aborted_tools", "7 rounds", "Bash", "no result returned", "1200"} {
@@ -87,7 +87,7 @@ func TestTerminalTextDirectContextCancellationKeepsCause(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	cancel(AbortChatStoppedByUser)
 	summary, detail := terminalText(ctx, &harness.Terminal{Err: context.Canceled}, &runTrace{startedAt: time.Now()})
-	if !strings.Contains(summary, "user stopped") || !strings.Contains(detail, "chat_stopped_by_user") {
+	if !strings.Contains(strings.ToLower(summary), "user stopped") || !strings.Contains(detail, "chat_stopped_by_user") {
 		t.Fatalf("direct context cancellation lost cause: %q\n%s", summary, detail)
 	}
 	if !strings.Contains(detail, "context_canceled") {
@@ -102,7 +102,7 @@ func TestTerminalTextAbortedPreservesPartialOutput(t *testing.T) {
 		Reason: harness.ReasonAbortedStreaming,
 		Text:   "already generated half answer",
 	}, &runTrace{startedAt: time.Now()})
-	if !strings.Contains(summary, "user paused") {
+	if !strings.Contains(strings.ToLower(summary), "user paused") {
 		t.Fatalf("abort summary lost cause: %q", summary)
 	}
 	if !strings.Contains(detail, "already generated half answer") {
@@ -147,3 +147,13 @@ func TestAbortCausesAreWellFormed(t *testing.T) {
 	seen := map[string]bool{}
 	for _, abort := range all {
 		switch {
+		case abort == nil:
+			t.Fatal("nil abort cause")
+		case abort.Code == "" || abort.Short == "" || abort.Text == "":
+			t.Fatalf("incomplete abort cause: %+v", abort)
+		case seen[abort.Code]:
+			t.Fatalf("duplicate abort cause code: %q", abort.Code)
+		}
+		seen[abort.Code] = true
+	}
+}

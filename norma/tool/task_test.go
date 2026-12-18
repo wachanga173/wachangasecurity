@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,11 @@ func TestManagerSpawnCompleteNotifies(t *testing.T) {
 	m := newTestManager(t)
 	// Output ("42") deliberately differs from the command text so we can assert the
 	// notification carries the path, not the output.
-	task, err := m.Spawn(SpawnSpec{Command: `expr 6 \* 7`})
+	cmd := `expr 6 \* 7`
+	if runtime.GOOS == "windows" {
+		cmd = `6 * 7`
+	}
+	task, err := m.Spawn(SpawnSpec{Command: cmd})
 	if err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
@@ -168,7 +173,11 @@ func TestTaskListAndStopAll(t *testing.T) {
 	m := newTestManager(t)
 	tc := &ToolContext{Tasks: m}
 	for i := 0; i < 2; i++ {
-		task, _ := m.Spawn(SpawnSpec{Command: "sleep 5"})
+		sleepCmd := "sleep 5"
+	if runtime.GOOS == "windows" {
+		sleepCmd = "Start-Sleep 5"
+	}
+	task, _ := m.Spawn(SpawnSpec{Command: sleepCmd})
 		m.Background(task.ID)
 	}
 	list := runTC(t, NewTaskList(), tc, map[string]any{}).Flatten()
@@ -244,7 +253,11 @@ func TestCleanupRemovesDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	task, _ := m.Spawn(SpawnSpec{Command: "sleep 5"})
+	sleepCmd := "sleep 5"
+	if runtime.GOOS == "windows" {
+		sleepCmd = "Start-Sleep 5"
+	}
+	task, _ := m.Spawn(SpawnSpec{Command: sleepCmd})
 	dir := filepath.Dir(m.dir)
 	m.Cleanup()
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {

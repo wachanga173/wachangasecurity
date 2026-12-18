@@ -84,9 +84,19 @@ func TestShellQuote(t *testing.T) {
 // stdin JSON and the mirrored env var, then print — verifying the whole script
 // param-passing path. Skips if no python3.
 func TestExecPython(t *testing.T) {
-	interp, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
+	var interp string
+	for _, candidate := range []string{"python3", "python"} {
+		p, err := exec.LookPath(candidate)
+		if err != nil {
+			continue
+		}
+		if out, err := exec.Command(p, "--version").CombinedOutput(); err == nil && strings.Contains(strings.ToLower(string(out)), "python") {
+			interp = p
+			break
+		}
+	}
+	if interp == "" {
+		t.Skip("python unavailable")
 	}
 	code := `import json,sys,os
 a = json.load(sys.stdin)

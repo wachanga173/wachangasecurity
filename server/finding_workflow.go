@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"runtime"
 	"strconv"
 
 	"github.com/wachanga173/wachangasecurity/agent"
@@ -172,40 +173,47 @@ func (s *Server) toolBindFindingTraffic() actool.CoreTool {
 }
 
 // toolDiscoverExternalTools returns all registered external tools (kind=shell)
-// with their root paths and metadata, so the LLM can discover where tools
-// are installed and construct the correct shell_open command.
+// and built-in exploit tools with configured root_path, together with resolved
+// executable paths and exact shell command prefixes for the current platform.
 func (s *Server) toolDiscoverExternalTools() actool.CoreTool {
-	return roTool("discover_external_tools", "Discover all registered external tools (kind=shell) with their root installation paths and metadata. Use this BEFORE shell_open to find the correct executable path for a tool. Returns: key, display_name, description, root_path, default_args, category, bound_agents.",
+	return roTool("discover_external_tools", "Discover all registered external and exploit tools with their root_path, resolved executable_path, and ready-to-use command_prefix for Bash (or shell_open when pty_supported is true). Use this before invoking external CLI tools when exact paths are needed.",
 		objSchema(map[string]any{}),
 		func(ctx context.Context, _ json.RawMessage) (actool.Result, error) {
-			tools, err := s.m.pg.ListCustomTools()
+			tools, err := s.m.pg.ListTools()
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
-			var results []map[string]any
+			py := s.pythonInterpreter()
+			ptyOK := actool.PTYSupported()
+			results := make([]map[string]any, 0)
 			for _, t := range tools {
-				if t.Kind != "shell" {
+				rootPath, defaultArgs := parseShellToolExec(t.Exec)
+				if t.Kind != "shell" && rootPath == "" {
 					continue
 				}
-				rootPath := ""
-				defaultArgs := ""
-				if len(t.Exec) > 0 {
-					var execData map[string]string
-					if err := json.Unmarshal(t.Exec, &execData); err == nil {
-						rootPath = execData["root_path"]
-						defaultArgs = execData["default_args"]
-					}
+				resolved, resErr := actool.ResolveExecutable(t.Key, rootPath, py)
+				entry := map[string]any{
+					"key":             t.Key,
+					"display_name":    t.Key,
+					"kind":            t.Kind,
+					"description":     t.Description,
+					"root_path":       rootPath,
+					"executable_path": resolved.ExecutablePath,
+					"command_prefix":  resolved.CommandPrefix,
+					"interpreter":     resolved.Interpreter,
+					"default_args":    defaultArgs,
+					"bound_agents":    t.Agents,
+					"enabled":         t.Enabled,
+					"platform":        runtime.GOOS,
+					"pty_supported":   ptyOK,
 				}
-				results = append(results, map[string]any{
-					"key":           t.Key,
-					"display_name":  t.Key, // Could be enhanced with a display name field later
-					"description":   t.Description,
-					"root_path":     rootPath,
-					"default_args":  defaultArgs,
-					"category":      "External",
-					"bound_agents":  t.Agents,
-					"enabled":       t.Enabled,
-				})
+				if len(resolved.Candidates) > 0 {
+					entry["candidates"] = resolved.Candidates
+				}
+				if resErr != nil {
+					entry["resolve_error"] = resErr.Error()
+				}
+				results = append(results, entry)
 			}
 			b, _ := json.Marshal(results)
 			return actool.Text(string(b)), nil

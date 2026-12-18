@@ -22,7 +22,8 @@ func TestCompanyUpsertAndGet(t *testing.T) {
 	defer d.Close()
 	cs := d.Companies()
 
-	id, created, err := cs.UpsertCompany("Test Corp", "https://example.com/logo.png")
+	logo := "https://example.com/logo.png"
+	id, created, err := cs.UpsertCompany("Test Corp", &logo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestCompanyUpsertAndGet(t *testing.T) {
 	}
 
 	// duplicate: same nkey, should not create new
-	id2, created2, err := cs.UpsertCompany("Test Corp", "")
+	id2, created2, err := cs.UpsertCompany("Test Corp", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

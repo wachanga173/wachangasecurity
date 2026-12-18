@@ -1,6 +1,8 @@
 package notify
 
 import (
+	"context"
+	"net/http"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -31,16 +33,16 @@ func TestMarkdownBodyPacksWholeItemsWithinByteLimit(t *testing.T) {
 	// Header must honestly say how many items in this message, how many
 	// remaining — else readers think header number is the total.
 	if !strings.Contains(body, "remaining") || !strings.Contains(body, "continue in next message") {
-		t.Fatalf("header should state how many not included in this message:\n%s", body[:minInt(400, len(body))])
+		t.Fatalf("header should state how many not included in this message:\n%s", body[:min(400, len(body))])
 	}
 	// Should only contain first kept items.
 	for i := 0; i < kept; i++ {
-		if !strings.Contains(body, "Vuln"+itoa(i+1)) {
-			t.Fatalf("item %d should be in this message:\n%s", i+1, body)
+		if !strings.Contains(body, m.Items[i].Name) {
+			t.Fatalf("item %d (%q) should be in this message:\n%s", i+1, m.Items[i].Name, body)
 		}
 	}
-	if strings.Contains(body, "Vuln"+itoa(kept+1)) {
-		t.Fatalf("item %d should not appear (belongs to next batch)", kept+1)
+	if strings.Contains(body, m.Items[kept].Name) {
+		t.Fatalf("item %d (%q) should not appear (belongs to next batch)", kept+1, m.Items[kept].Name)
 	}
 }
 
@@ -102,3 +104,32 @@ func TestFeishuPackingReportsKept(t *testing.T) {
 }
 
 func TestWebhookAndEmailReportAllItems(t *testing.T) {
+	t.Setenv(AllowLocalTargetsEnv, "1")
+	m := batchMsg(5)
+
+	srv := capturePost(t, `{"ok":true}`, func(t *testing.T, body map[string]any, _ *http.Request) {
+		items, _ := body["items"].([]any)
+		if len(items) != len(m.Items) {
+			t.Fatalf("webhook items=%d, want %d", len(items), len(m.Items))
+		}
+	})
+	defer srv.Close()
+
+	kept, err := (webhookChannel{}).Send(context.Background(), map[string]any{
+		"url":    srv.URL,
+		"method": "POST",
+	}, m)
+	if err != nil {
+		t.Fatalf("webhook Send failed: %v", err)
+	}
+	if kept != len(m.Items) {
+		t.Fatalf("webhook kept=%d, want %d", kept, len(m.Items))
+	}
+
+	html := htmlBody(m, 0)
+	for i, item := range m.Items {
+		if !strings.Contains(html, item.Name) {
+			t.Fatalf("email htmlBody missing item %d (%q)", i+1, item.Name)
+		}
+	}
+}

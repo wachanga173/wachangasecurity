@@ -876,8 +876,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/tools/custom/{key}", s.pgDeleteCustomTool)
 	mux.HandleFunc("POST /api/settings/python/detect", s.pgDetectPython)
 	mux.HandleFunc("POST /api/tools/{key}/reset", s.pgResetTool)
-	// External tools (kind=shell) — manual register only
+	mux.HandleFunc("POST /api/tools/{key}/check-update", s.pgCheckToolUpdate)
+	// External tools (kind=shell) and exploit tool root_path registration
 	mux.HandleFunc("POST /api/external-tools", s.pgCreateExternalTool)
+	mux.HandleFunc("DELETE /api/external-tools/{key}", s.pgDeleteExternalTool)
 	// MCP CRUD
 	mux.HandleFunc("GET /api/mcp", s.pgListMCP)
 	mux.HandleFunc("POST /api/mcp", s.pgSaveMCP)

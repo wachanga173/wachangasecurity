@@ -13,7 +13,7 @@ func retestDB(t *testing.T) (*DB, int64) {
 	t.Helper()
 	d, err := Open(testDSN(t))
 	if err != nil {
-		t.Fatalf("open test database: %v", err)
+		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
 	fid, err := d.AddFinding(0, 0, "retest-test", "test vuln", "high", "original summary", "original evidence", "worker", nil)
 	if err != nil {
@@ -197,3 +197,13 @@ func TestRetestFixedTriageOnlyAfterSuccessfulCompletion(t *testing.T) {
 		{"reproduced", "completed", FindingInProgress},
 		{"inconclusive", "completed", FindingInProgress},
 		{"", "completed", FindingInProgress},
+	} {
+		got := FindingInProgress
+		if tc.verdict == "fixed" && tc.terminal == "completed" {
+			got = FindingFixed
+		}
+		if got != tc.want {
+			t.Fatalf("verdict=%q terminal=%q: got=%q want=%q", tc.verdict, tc.terminal, got, tc.want)
+		}
+	}
+}

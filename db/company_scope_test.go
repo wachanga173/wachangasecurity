@@ -109,11 +109,11 @@ func TestExplicitCompanyAttributionSurvivesScopeRebuild(t *testing.T) {
 	defer d.Close()
 
 	stamp := time.Now().UnixNano()
-	explicitCompany, _, err := cs.UpsertCompany(fmt.Sprintf("Explicit Attribution %d", stamp), "")
+	explicitCompany, _, err := cs.UpsertCompany(fmt.Sprintf("Explicit Attribution %d", stamp), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	autoCompany, _, err := cs.UpsertCompany(fmt.Sprintf("Automatic Attribution %d", stamp), "")
+	autoCompany, _, err := cs.UpsertCompany(fmt.Sprintf("Automatic Attribution %d", stamp), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,8 +151,8 @@ func TestExplicitCompanyAttributionSurvivesScopeRebuild(t *testing.T) {
 		{Kind: "icp", Value: icp},
 		{Kind: "cidr", Value: network},
 	}
-	if added, _, invalid, errs := cs.AddScopeInputs(autoCompany, rules, "test"); added != len(rules) || invalid != 0 {
-		t.Fatalf("AddScopeInputs: added=%d invalid=%d errors=%v", added, invalid, errs)
+	if added, _, invalid, errs, err := cs.AddScopeInputsChecked(autoCompany, rules, "test"); err != nil || added != len(rules) || invalid != 0 {
+		t.Fatalf("AddScopeInputsChecked: added=%d invalid=%d errors=%v err=%v", added, invalid, errs, err)
 	}
 
 	assertCompany := func(id, want int64, source string) {
@@ -171,10 +171,10 @@ func TestExplicitCompanyAttributionSurvivesScopeRebuild(t *testing.T) {
 	assertCompany(autoAssetID, autoCompany, "scope")
 
 	// Replacing every matching rule detaches only the automatically-owned row.
-	if _, invalid, errs := cs.UpdateScopeInputs(autoCompany, []ScopeInput{
+	if _, invalid, errs, err := cs.UpdateScopeInputsChecked(autoCompany, []ScopeInput{
 		{Kind: "domain", Value: fmt.Sprintf("replacement-%d.invalid", stamp)},
-	}, "test"); invalid != 0 || len(errs) != 0 {
-		t.Fatalf("UpdateScopeInputs: invalid=%d errors=%v", invalid, errs)
+	}, "test"); err != nil || invalid != 0 || len(errs) != 0 {
+		t.Fatalf("UpdateScopeInputsChecked: invalid=%d errors=%v err=%v", invalid, errs, err)
 	}
 	assertCompany(assetID, explicitCompany, "explicit")
 	assertCompany(appID, explicitCompany, "explicit")
@@ -195,13 +195,13 @@ func TestExplicitCompanyAttributionSurvivesScopeRebuild(t *testing.T) {
 
 	// Deleting the explicitly selected company detaches through the FK, then the
 	// transactional rebuild may adopt the assets into a still-valid scope.
-	if _, invalid, errs := cs.UpdateScopeInputs(autoCompany, []ScopeInput{
+	if _, invalid, errs, err := cs.UpdateScopeInputsChecked(autoCompany, []ScopeInput{
 		{Kind: "domain", Value: domain},
 		{Kind: "icp", Value: icp},
-	}, "test"); invalid != 0 || len(errs) != 0 {
-		t.Fatalf("restore fallback scope: invalid=%d errors=%v", invalid, errs)
+	}, "test"); err != nil || invalid != 0 || len(errs) != 0 {
+		t.Fatalf("restore fallback scope: invalid=%d errors=%v err=%v", invalid, errs, err)
 	}
-	if err := cs.DeleteCompany(explicitCompany); err != nil {
+	if _, err := cs.DeleteCompanyWithAssets(explicitCompany, false); err != nil {
 		t.Fatal(err)
 	}
 	assertCompany(assetID, autoCompany, "scope")
@@ -250,7 +250,7 @@ func TestCompanyICPAttribution(t *testing.T) {
 	}
 	cs := d.Companies()
 	as := d.Assets()
-	companyID, _, err := cs.UpsertCompany(fmt.Sprintf("ICP Scope Co %d", suffix), "")
+	companyID, _, err := cs.UpsertCompany(fmt.Sprintf("ICP Scope Co %d", suffix), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,12 +266,12 @@ func TestCompanyICPAttribution(t *testing.T) {
 	})
 
 	// A keyword can guide an Agent, but must never claim an asset by its name.
-	added, _, invalid, errs := cs.AddScopeInputs(companyID, []ScopeInput{
+	added, _, invalid, errs, err := cs.AddScopeInputsChecked(companyID, []ScopeInput{
 		{Kind: "icp", Value: "ICP Filing 998877"},
 		{Kind: "keyword", Value: "ICP Scope"},
 	}, "unit test")
-	if added != 2 || invalid != 0 || len(errs) != 0 {
-		t.Fatalf("add structured scope: added=%d invalid=%d errors=%v", added, invalid, errs)
+	if err != nil || added != 2 || invalid != 0 || len(errs) != 0 {
+		t.Fatalf("add structured scope: added=%d invalid=%d errors=%v err=%v", added, invalid, errs, err)
 	}
 
 	rootID, err := as.UpsertRootDomain(UpsertRootDomainReq{
@@ -299,3 +299,11 @@ func TestCompanyICPAttribution(t *testing.T) {
 		if err := d.QueryRow(`SELECT company_id FROM assets WHERE id=$1`, assetID).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
+		if (got == nil) != (want == nil) || (got != nil && *got != *want) {
+			t.Fatalf("asset %d company_id=%v, want %v", assetID, got, want)
+		}
+	}
+	assertCompany(rootID, &companyID)
+	assertCompany(appID, nil)
+	assertCompany(icpAppID, &companyID)
+}

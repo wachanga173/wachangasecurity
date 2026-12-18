@@ -409,6 +409,6 @@ func TestPrepareConfigUpdateRejectsMaskedInContainer(t *testing.T) {
 	// Whole object submission (real new value) accepted normally.
 	ok := map[string]any{"headers": map[string]any{"Authorization": "Bearer NEW"}}
 	if _, err := PrepareConfigUpdate(KindWebhook, stored, ok); err != nil {
-		t.Fatal("whole object submission (real new value) should be accepted: %v", err)
+		t.Fatalf("whole object submission (real new value) should be accepted: %v", err)
 	}
 }

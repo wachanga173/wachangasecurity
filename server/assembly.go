@@ -7,7 +7,6 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/wachanga173/wachangasecurity/agent"
 	"github.com/wachanga173/wachangasecurity/db"
@@ -238,46 +237,18 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 	// without ever referencing a tool that isn't injected (§14.1/§14.2).
 	const bashInteractiveShellNote = "\n\nFor programs requiring interactive input (msfconsole, interactive ssh login, REPLs like mysql/psql/python, password or yes/no prompts, nc reverse shells), do not use Bash (it has no stdin and will hang); use shell_open to start an interactive session (and shell_close when done). Keep using Bash for one-shot, non-interactive commands."
 
-	// Register exploit tool updaters with install paths from external tools registry
-	go func() {
-		// Wait a bit for the database to be ready
-		time.Sleep(2 * time.Second)
-		tools, err := pg.ListCustomTools()
-		if err != nil {
-			log.Printf("[exploit-tools] failed to list custom tools for updater registration: %v", err)
-			return
+	// Wire the configured Python interpreter (DB setting -> PATH) into norma/tool
+	// so .py external/exploit tools (like sqlmap.py) resolve consistently.
+	actool.SetPythonFinder(func() string {
+		if v, ok, _ := pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
 		}
-		for _, t := range tools {
-			if t.Kind == "shell" {
-				// Parse the root_path from exec JSON
-				var execData map[string]string
-				if err := json.Unmarshal(t.Exec, &execData); err == nil {
-					if rootPath := execData["root_path"]; rootPath != "" {
-						// Create a new updater with the correct root path
-						var newUpdater agent.ExploitUpdaterWrapper
-						switch t.Key {
-						case "nuclei":
-							newUpdater = agent.ExploitUpdaterWrapper(actool.NewNucleiUpdater(rootPath))
-						case "sqlmap":
-							newUpdater = agent.ExploitUpdaterWrapper(actool.NewSQLMapUpdater(rootPath))
-						case "metasploit":
-							newUpdater = agent.ExploitUpdaterWrapper(actool.NewMetasploitUpdater(rootPath))
-						case "ffuf":
-							newUpdater = agent.ExploitUpdaterWrapper(actool.NewFFUFUpdater(rootPath))
-						case "gobuster":
-							newUpdater = agent.ExploitUpdaterWrapper(actool.NewGobusterUpdater(rootPath))
-						case "wapiti":
-							newUpdater = agent.ExploitUpdaterWrapper(actool.NewWapitiUpdater(rootPath))
-						default:
-							continue
-						}
-						agent.RegisterExploitUpdater(t.Key, newUpdater)
-						log.Printf("[exploit-tools] registered updater for %s with path %s", t.Key, rootPath)
-					}
-				}
-			}
-		}
-	}()
+		return detectPython()
+	})
+
+	// Register exploit tool updaters with install paths from the tools table
+	// (covering both system exploit tools with exec.root_path and shell external tools).
+	syncExploitUpdaters(pg)
 	agent.ToolResolve = func(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool {
 		rows, err := pg.ListTools()
 		if err != nil {
@@ -329,41 +300,45 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 				out = append(out, resolve(inst, row))
 			}
 		}
-		// shell hints: user-defined kind="shell" tools are not callable — they are
-		// environment declarations that tell the model which command-line tools are
-		// installed. Collect the ones bound to this agent and append to Bash's description.
-		// The root path is stored internally for agent executable discovery but NOT shown
-		// in hints since users organize folders differently.
+		// shell hints: user-defined kind="shell" tools are environment declarations that
+		// tell the model which command-line tools are installed. Resolve root_path to
+		// the exact executable/command prefix at assembly time so the LLM never has to
+		// guess file names or extensions inside the saved root directory.
+		pythonInterp := ""
+		if v, ok, _ := pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+			pythonInterp = strings.TrimSpace(v)
+		}
 		var shellHints []string
 		for _, row := range rows {
 			if row.Kind == "shell" && row.Enabled && contains(row.Agents, agentKey) {
-				// Parse Exec field - new format: {"root_path": "...", "default_args": "..."}
-				// Old format (backward compat): just the command string
-				defaultArgs := ""
-				if len(row.Exec) > 0 {
-					var execData map[string]string
-					if err := json.Unmarshal(row.Exec, &execData); err == nil {
-						defaultArgs = execData["default_args"]
-					} else {
-						// Old format: Exec contains the full command as a JSON string
-						var oldCmd string
-						if err := json.Unmarshal(row.Exec, &oldCmd); err == nil {
-							parts := strings.SplitN(strings.TrimSpace(oldCmd), " ", 2)
-							if len(parts) > 1 {
-								defaultArgs = parts[1]
-							}
+				rootPath, defaultArgs := parseShellToolExec(row.Exec)
+				hint := "- " + row.Key + ": " + row.Description
+				var details []string
+				if rootPath != "" {
+					details = append(details, "root: "+rootPath)
+					resolved, resErr := actool.ResolveExecutable(row.Key, rootPath, pythonInterp)
+					if resErr == nil && resolved.ExecutablePath != "" {
+						details = append(details, "executable: "+resolved.ExecutablePath)
+						if resolved.CommandPrefix != "" {
+							details = append(details, "invoke: "+resolved.CommandPrefix)
 						}
+					} else if len(resolved.Candidates) > 0 {
+						details = append(details, "candidates: "+strings.Join(resolved.Candidates, ", "))
+					} else if resErr != nil {
+						details = append(details, "resolve error: "+resErr.Error())
 					}
 				}
-				hint := "- " + row.Key + ": " + row.Description
 				if defaultArgs != "" {
-					hint += " [default args: " + defaultArgs + "]"
+					details = append(details, "default args: "+defaultArgs)
+				}
+				if len(details) > 0 {
+					hint += " [" + strings.Join(details, " | ") + "]"
 				}
 				shellHints = append(shellHints, hint)
 			}
 		}
 		if len(shellHints) > 0 {
-			note := "\n\nThe following tools are installed in this bash environment and can be invoked directly via Bash:\n" + strings.Join(shellHints, "\n")
+			note := "\n\nThe following external tools are installed and can be invoked via Bash using the exact 'invoke' command prefix shown:\n" + strings.Join(shellHints, "\n")
 			for i, t := range out {
 				if t.Name() == "Bash" {
 					out[i] = agent.DecorateTool(t, t.Description()+note, t.InputSchema())
@@ -371,11 +346,9 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 				}
 			}
 		}
-		// interactive shell: gated purely by the agent's interactive_shell flag (like
-		// web_search), NOT by tools-table binding. When on, inject the 5 shell_* tools
-		// and COUPLE the Bash description addendum so it points at shell_open — and never
-		// dangles when off. See docs/交互式shell设计.md §14.2.
-		if !actool.InteractiveShellDisabled() {
+		// interactive shell: gated by both agent's interactive_shell flag and platform
+		// PTY support (unavailable on Windows) so agents never get a broken shell_open.
+		if !actool.InteractiveShellDisabled() && actool.PTYSupported() {
 			if a, err := pg.GetAgentByKey(agentKey); err == nil && a != nil && a.InteractiveShell {
 				out = append(out, actool.ShellSessionTools()...)
 				for i, t := range out {
@@ -387,6 +360,77 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 			}
 		}
 		return out
+	}
+}
+
+func parseShellToolExec(raw json.RawMessage) (rootPath, defaultArgs string) {
+	if len(raw) == 0 {
+		return "", ""
+	}
+	var execData map[string]string
+	if err := json.Unmarshal(raw, &execData); err == nil {
+		return strings.TrimSpace(execData["root_path"]), strings.TrimSpace(execData["default_args"])
+	}
+	var oldCmd string
+	if err := json.Unmarshal(raw, &oldCmd); err == nil {
+		parts := strings.SplitN(strings.TrimSpace(oldCmd), " ", 2)
+		if len(parts) > 1 {
+			defaultArgs = parts[1]
+		}
+	}
+	return "", defaultArgs
+}
+
+func isBuiltinExploitKey(key string) bool {
+	switch key {
+	case "nuclei", "sqlmap", "metasploit", "ffuf", "gobuster", "wapiti":
+		return true
+	}
+	return false
+}
+
+func registerExploitUpdater(key, rootPath string) {
+	var newUpdater agent.ExploitUpdaterWrapper
+	switch key {
+	case "nuclei":
+		newUpdater = agent.ExploitUpdaterWrapper(actool.NewNucleiUpdater(rootPath))
+	case "sqlmap":
+		newUpdater = agent.ExploitUpdaterWrapper(actool.NewSQLMapUpdater(rootPath))
+	case "metasploit", "msfconsole":
+		newUpdater = agent.ExploitUpdaterWrapper(actool.NewMetasploitUpdater(rootPath))
+	case "ffuf":
+		newUpdater = agent.ExploitUpdaterWrapper(actool.NewFFUFUpdater(rootPath))
+	case "gobuster":
+		newUpdater = agent.ExploitUpdaterWrapper(actool.NewGobusterUpdater(rootPath))
+	case "wapiti":
+		newUpdater = agent.ExploitUpdaterWrapper(actool.NewWapitiUpdater(rootPath))
+	default:
+		return
+	}
+	agent.RegisterExploitUpdater(key, newUpdater)
+	if key == "msfconsole" {
+		// Also register under "metasploit" if "metasploit" doesn't have an explicit path.
+		if cur, ok := agent.GetExploitUpdater("metasploit"); !ok || cur == nil || strings.TrimSpace(cur.GetInstallPath()) == "" {
+			agent.RegisterExploitUpdater("metasploit", newUpdater)
+		}
+	}
+}
+
+func syncExploitUpdaters(pg *db.DB) {
+	tools, err := pg.ListTools()
+	if err != nil {
+		log.Printf("[exploit-tools] failed to list tools for updater registration: %v", err)
+		return
+	}
+	for _, t := range tools {
+		rootPath, _ := parseShellToolExec(t.Exec)
+		if rootPath == "" {
+			continue
+		}
+		if isBuiltinExploitKey(t.Key) || t.Key == "msfconsole" {
+			registerExploitUpdater(t.Key, rootPath)
+			log.Printf("[exploit-tools] registered updater for %s with path %s", t.Key, rootPath)
+		}
 	}
 }
 

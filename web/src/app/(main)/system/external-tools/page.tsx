@@ -318,6 +318,7 @@ type RegisteredTool = {
   id: number;
   key: string;
   description: string;
+  rootPath: string;
   agents: string[];
   enabled: boolean;
 };
@@ -348,12 +349,13 @@ export default function ExternalToolsPage() {
   async function loadRegistered() {
     try {
       const tools = await api.tools();
-      // Filter for shell kind tools (external tools)
-      const shellTools = tools.filter((t) => t.kind === "shell");
+      // Include kind=shell external tools and built-in exploit tools with a configured root_path
+      const shellTools = tools.filter((t) => t.kind === "shell" || Boolean(t.exec?.root_path));
       setRegistered(shellTools.map((t) => ({
         id: parseInt(t.key.replace(/\D/g, "") || "0"),
         key: t.key,
         description: t.description,
+        rootPath: String(t.exec?.root_path ?? ""),
         agents: t.agents,
         enabled: t.enabled,
       })));
@@ -369,9 +371,7 @@ export default function ExternalToolsPage() {
   async function loadAgents() {
     try {
       const list = await api.agents();
-      // Only show agents that can use interactive shell
-      const shellAgents = list.filter((a) => a.interactive_shell && a.enabled);
-      setAgents(shellAgents);
+      setAgents(list.filter((a) => a.enabled));
     } catch (e) {
       const msg = (e as Error).message;
       if (!msg.includes("401") && !msg.includes("Unauthorized")) {
@@ -421,7 +421,7 @@ export default function ExternalToolsPage() {
   async function unregisterTool(key: string) {
     if (!confirm(`Unregister ${key}?`)) return;
     try {
-      await api.deleteCustomTool(key);
+      await api.deleteExternalTool(key);
       toast.success(`${key} unregistered`);
       loadRegistered();
     } catch (e) {
@@ -547,6 +547,7 @@ export default function ExternalToolsPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Tool</TableHead>
+                    <TableHead>Root Path</TableHead>
                     <TableHead>Description</TableHead>
                     <TableHead className="w-[200px]">Bound Agents</TableHead>
                     <TableHead className="w-[100px]">Status</TableHead>
@@ -557,6 +558,7 @@ export default function ExternalToolsPage() {
                   {registered.map((tool) => (
                     <TableRow key={tool.key}>
                       <TableCell className="font-medium font-mono text-sm">{tool.key}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground max-w-[240px] truncate" title={tool.rootPath}>{tool.rootPath || "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground max-w-[300px] truncate">{tool.description}</TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">

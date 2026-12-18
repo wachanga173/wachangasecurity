@@ -521,6 +521,20 @@ func (m *Manager) Cleanup() {
 	if m.rootCancel != nil {
 		m.rootCancel()
 	}
+	m.mu.Lock()
+	ts := make([]*Task, 0, len(m.tasks))
+	for _, t := range m.tasks {
+		ts = append(ts, t)
+	}
+	m.mu.Unlock()
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	for _, t := range ts {
+		select {
+		case <-t.done:
+		case <-deadline.C:
+		}
+	}
 	_ = os.RemoveAll(filepath.Dir(m.dir)) // <base>/<sessionID>
 }
 

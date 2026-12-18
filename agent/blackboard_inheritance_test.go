@@ -30,11 +30,11 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 	defer d.Close()
 
 	companies := d.Companies()
-	companyID, _, err := companies.UpsertCompany(fmt.Sprintf("overview-scope-%d", time.Now().UnixNano()), "")
+	companyID, _, err := companies.UpsertCompany(fmt.Sprintf("overview-scope-%d", time.Now().UnixNano()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = companies.DeleteCompany(companyID) })
+	t.Cleanup(func() { _, _ = companies.DeleteCompanyWithAssets(companyID, false) })
 
 	domain := fmt.Sprintf("overview-scope-%d.invalid", companyID)
 	ip := fmt.Sprintf("2001:db8:%x::42", companyID%0xffff)
@@ -48,9 +48,9 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 		{Kind: "icp", Value: icp},
 		{Kind: "keyword", Value: keyword},
 	}
-	added, skipped, invalid, scopeErrors := companies.AddScopeInputs(companyID, inputs, "task context test")
-	if added != len(inputs) || skipped != 0 || invalid != 0 || len(scopeErrors) != 0 {
-		t.Fatalf("add company scope: added=%d skipped=%d invalid=%d errors=%v", added, skipped, invalid, scopeErrors)
+	added, skipped, invalid, scopeErrors, err := companies.AddScopeInputsChecked(companyID, inputs, "task context test")
+	if err != nil || added != len(inputs) || skipped != 0 || invalid != 0 || len(scopeErrors) != 0 {
+		t.Fatalf("add company scope: added=%d skipped=%d invalid=%d errors=%v err=%v", added, skipped, invalid, scopeErrors, err)
 	}
 	assets := d.Assets()
 	assetID, err := assets.UpsertRootDomain(db.UpsertRootDomainReq{Domain: domain})

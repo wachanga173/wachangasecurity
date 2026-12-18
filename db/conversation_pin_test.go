@@ -66,3 +66,4 @@ first, err = d.UpdateConversation(first.ID, ConversationPatch{Pinned: &pinned})
 if err != nil || first == nil || first.Pinned || first.PinnedAt != nil {
 	t.Fatalf("unpin first = %+v, %v", first, err)
 }
+}
