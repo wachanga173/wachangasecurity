@@ -178,6 +178,7 @@ type builtinAgent struct {
 	vars                  []promptVar
 	interactiveShell      bool // default interactive shell on/off at seed time; ON CONFLICT does not overwrite the user's later manual toggle
 	runSeconds            *int // per-run wall-clock cap in seconds at seed time; nil = seed default (1200), 0 = unlimited
+	webSearch             bool // default web search on/off at seed time
 }
 
 type promptVar struct{ name, desc, example, source string }
@@ -193,26 +194,26 @@ var builtinAgents = []builtinAgent{
 		{"EngagementDescription", "Task description (test target/background)", "Test the example.com site", "exploration"},
 		// Now is a global runtime variable (see server.globalPromptVars), no longer defined in each agent's catalog;
 		// otherwise withGlobalVars would append it and collide with the global entry.
-	}, false, nil},
+	}, false, nil, false},
 	{"planner", "Planner", "planner", "Read the situation, judge goals, and only add exploration intents when there are genuinely uncovered new directions (one planning loop per task).", []promptVar{
 		{"Goal", "Overall task goal", "Take admin on example.com", "exploration"},
 		{"AssetSummary", "Asset count / type-distribution summary (optional)", "domain:3 ip:5 site:2", "distilled"},
-	}, false, nil},
+	}, false, nil, false},
 	{"mainagent", "Main", "main", "Human-machine interface: watch progress, turn human intents into hints or high-priority intents.", []promptVar{
 		{"Goal", "Current task goal", "Take admin on example.com", "exploration"},
 		{"AssetSummary", "Current situational summary (optional)", "domain:3 ip:5", "distilled"},
 		{"FindingsSummary", "Confirmed vuln summary (optional)", "high:1 medium:2", "distilled"},
-	}, false, nil},
+	}, false, nil, false},
 	{"worker", "Worker", "worker", "Claim one intent and execute it, writing discovered facts/vulns back into the knowledge graph before stopping.", []promptVar{
 		{"ProxyAddr", "Recording proxy address (drives the if dual-text)", "127.0.0.1:8080", "runtime"},
 		{"WorkerName", "Worker self-identification (optional)", "worker-1", "runtime"},
-	}, false, nil},
+	}, false, nil, false},
 	// Auto: built-in "platform operations" agent. Not part of the pentest orchestration loop; driven from the conversation page, operates the platform with tools.
-	{"auto", "Auto", "assistant", "Platform assistant: use tools to manage tasks (create/view/pause/give hints) and assets, and create/modify skills, custom tools, MCP.", nil, false, nil},
+	{"auto", "Auto", "assistant", "Platform assistant: use tools to manage tasks (create/view/pause/give hints) and assets, and create/modify skills, custom tools, MCP.", nil, false, nil, false},
 	// pentest: built-in "standalone pentest" agent. Driven from the conversation page, one person walks the full pentest chain from recon to wrap-up, planning, executing and validating by themselves. Interactive shell on by default.
-	{"pentest", "Pentest", "assistant", "Standalone pentest agent: one person walks the full chain from recon → finding the attack surface → deep exploitation → validation → wrap-up, planning, executing and adversarially validating by themselves.", nil, true, intp(0)},
+	{"pentest", "Pentest", "assistant", "Standalone pentest agent: one person walks the full chain from recon → finding the attack surface → deep exploitation → validation → wrap-up, planning, executing and adversarially validating by themselves.", nil, true, intp(0), true},
 	// ronin: built-in "Ronin" agent. Driven from the conversation page, a masterless operative for offensive security. Interactive shell on by default.
-	{"ronin", "Ronin", "assistant", "Masterless offensive operative: recon, exploit, post-exploit, and persistence — solo, no handler. You plan, execute, and verify alone.", nil, true, intp(0)},
+	{"ronin", "Ronin", "assistant", "Masterless offensive operative: recon, exploit, post-exploit, and persistence — solo, no handler. You plan, execute, and verify alone.", nil, true, intp(0), true},
 }
 
 // seedBuiltins inserts the fixed built-in agents and their variable catalog (idempotent).
@@ -220,10 +221,10 @@ func (d *DB) seedBuiltins() error {
 	for _, a := range builtinAgents {
 		var agentID int64
 		err := d.QueryRow(`
-INSERT INTO agents(key, name, description, role, builtin, enabled, interactive_shell, run_seconds)
-VALUES ($1, $2, NULLIF($3,''), $4, true, true, $5, COALESCE($6, 1200))
-ON CONFLICT (key) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description
-RETURNING id`, a.key, a.name, a.desc, a.role, a.interactiveShell, a.runSeconds).Scan(&agentID)
+INSERT INTO agents(key, name, description, role, builtin, enabled, interactive_shell, run_seconds, web_search)
+VALUES ($1, $2, NULLIF($3,''), $4, true, true, $5, COALESCE($6, 1200), $7)
+ON CONFLICT (key) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, web_search = EXCLUDED.web_search
+RETURNING id`, a.key, a.name, a.desc, a.role, a.interactiveShell, a.runSeconds, a.webSearch).Scan(&agentID)
 		if err != nil {
 			return fmt.Errorf("agent %s: %w", a.key, err)
 		}

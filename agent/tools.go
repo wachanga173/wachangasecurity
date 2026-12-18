@@ -12,6 +12,20 @@ import (
 	actool "wachanga/norma/tool"
 )
 
+// ExploitUpdaterWrapper provides access to exploit tool updaters from the tool package.
+type ExploitUpdaterWrapper = actool.ExploitUpdater
+
+// GetExploitUpdater returns the updater for a given exploit tool key.
+// Returns nil if the tool doesn't have an updater.
+func GetExploitUpdater(key string) (ExploitUpdaterWrapper, bool) {
+	return actool.GetExploitUpdater(key)
+}
+
+// RegisterExploitUpdater registers a custom exploit tool updater.
+func RegisterExploitUpdater(key string, updater ExploitUpdaterWrapper) {
+	actool.RegisterExploitUpdater(key, updater)
+}
+
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
 // yields} so the planner sees both the direction and its LINEAGE — parents (the
 // upstream nodes it derived from: facts/intents/findings) and yields (the facts/

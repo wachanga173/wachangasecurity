@@ -10,19 +10,24 @@ import (
 // (structure read-only, per-param description/default editable), agent binding,
 // and the on/off switch. See schema.sql §H and agent/toolcatalog.go.
 type Tool struct {
-	Key         string          `json:"key"`
-	System      bool            `json:"system"`
-	Description string          `json:"description"`
-	Schema      json.RawMessage `json:"schema"`
-	Agents      []string        `json:"agents"`
-	Enabled     bool            `json:"enabled"`
-	Kind        string          `json:"kind"`     // builtin | command | script | http
-	Exec        json.RawMessage `json:"exec"`     // custom tool execution spec (kind!=builtin)
-	Deferred    bool            `json:"deferred"` // schema deferred (goes through SearchExtraTools/ExecuteExtraTool)
-	Calls       int             `json:"calls"`    // runtime ledger aggregate; not stored in tools
+	Key              string          `json:"key"`
+	System           bool            `json:"system"`
+	Description      string          `json:"description"`
+	Schema           json.RawMessage `json:"schema"`
+	Agents           []string        `json:"agents"`
+	Enabled          bool            `json:"enabled"`
+	Kind             string          `json:"kind"`     // builtin | command | script | http
+	Exec             json.RawMessage `json:"exec"`     // custom tool execution spec (kind!=builtin)
+	Deferred         bool            `json:"deferred"` // schema deferred (goes through SearchExtraTools/ExecuteExtraTool)
+	Calls            int             `json:"calls"`    // runtime ledger aggregate; not stored in tools
+	// Version info for exploit tools that support upstream updates
+	CurrentVersion  string          `json:"current_version,omitempty"`
+	LatestVersion   string          `json:"latest_version,omitempty"`
+	UpdateAvailable bool            `json:"update_available,omitempty"`
+	LastUpdateCheck sql.NullTime    `json:"last_update_check,omitempty"`
 }
 
-const toolCols = `key, system, description, schema, agents, enabled, kind, exec, deferred`
+const toolCols = `key, system, description, schema, agents, enabled, kind, exec, deferred, current_version, latest_version, update_available, last_update_check`
 
 // SeedTool inserts a built-in tool's code-defined defaults ONCE. ON CONFLICT DO
 // NOTHING: an existing row (possibly edited in the UI) is never overwritten on
@@ -145,6 +150,19 @@ func (d *DB) GetTool(key string) (*Tool, error) {
 		return nil, nil
 	}
 	return t, err
+}
+
+// UpdateToolVersion updates the version information for a tool.
+func (d *DB) UpdateToolVersion(key, current, latest string, available bool) error {
+	_, err := d.Exec(`
+UPDATE tools SET
+  current_version=$2,
+  latest_version=$3,
+  update_available=$4,
+  last_update_check=now(),
+  updated_at=now()
+WHERE key=$1`, key, current, latest, available)
+	return err
 }
 
 // CreateCustomTool inserts a user-defined tool (system=false) with an execution

@@ -768,6 +768,59 @@ func (s *Server) pgListTools(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"tools": ts})
 }
 
+// pgCheckToolUpdate checks for upstream updates for exploit tools that support it.
+func (s *Server) pgCheckToolUpdate(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	key := r.PathValue("key")
+	tool, err := pg.GetTool(key)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if tool == nil {
+		writeErr(w, 404, "tool not found: "+key)
+		return
+	}
+
+	// Check if tool has an updater
+	updater, ok := agent.GetExploitUpdater(key)
+	if !ok {
+		writeErr(w, 400, "this tool does not support update checking")
+		return
+	}
+
+	// Check for updates
+	ctx := r.Context()
+	latest, current, available, err := updater.CheckUpdate(ctx)
+	if err != nil {
+		writeErr(w, 500, fmt.Sprintf("update check failed: %v", err))
+		return
+	}
+
+	// Update tool with version info
+	if err := pg.UpdateToolVersion(key, current, latest, available); err != nil {
+		log.Printf("[tools] failed to update version info for %s: %v", key, err)
+	}
+
+	result := map[string]any{
+		"tool":              updater.GetToolName(),
+		"current_version":   current,
+		"latest_version":    latest,
+		"update_available":  available,
+		"install_path":      updater.GetInstallPath(),
+		"message": func() string {
+			if available {
+				return fmt.Sprintf("Update available: %s -> %s", current, latest)
+			}
+			return fmt.Sprintf("Up to date: %s", current)
+		}(),
+	}
+	writeJSON(w, 200, result)
+}
+
 // pgUpdateTool saves the page-editable fields of a built-in tool: description,
 // parameter schema (structure is expected unchanged — only per-param description/
 // default move), agent binding, and enabled. key is taken from the path and never

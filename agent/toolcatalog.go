@@ -38,6 +38,18 @@ type ToolSeed struct {
 // behavior same as before. Only wachanga's own domain tools enter the table for management.
 func builtinToolsByAgent() map[string][]actool.CoreTool {
 	ts := NewToolSet(nil, "")
+
+	// Exploit tools - installed paths can be configured via external tools or environment
+	// These tools check for upstream updates automatically via GitHub releases API
+	exploitTools := []actool.CoreTool{
+		actool.NucleiTool(""),
+		actool.SQLMapTool(""),
+		actool.MetasploitTool(""),
+		actool.FFUFTool(""),
+		actool.GobusterTool(""),
+		actool.WapitiTool(""),
+	}
+
 	return map[string][]actool.CoreTool{
 		"mainagent": ts.MainAgentTools(),
 		"planner":   ts.PlannerTools(),
@@ -51,12 +63,18 @@ func builtinToolsByAgent() map[string][]actool.CoreTool {
 		// seedAutoDefaultBindings.
 		"auto": {ts.addFinding(), ts.insertAssets(), ts.addCompanyScope(), ts.listAssets(), ts.listCompanies()},
 		// pentest (standalone pentest agent) defaults to: query assets / insert assets /
-		// report vuln / query vuln / query companies. New DBs seeded from this; old DBs
+		// report vuln / query vuln / query companies + exploit tools. New DBs seeded from this; old DBs
 		// migrated via seedPentestDefaultBindings.
-		"pentest": {ts.listAssets(), ts.insertAssets(), ts.addFinding(), ts.listFindings(), ts.listCompanies()},
+		"pentest": append(
+			[]actool.CoreTool{ts.listAssets(), ts.insertAssets(), ts.addFinding(), ts.listFindings(), ts.listCompanies()},
+			exploitTools...,
+		),
 		// ronin (masterless offensive operative) — same core pentest toolset as pentest:
 		// asset/query, vuln reporting, company scope. Full recon→exploit→verify solo.
-		"ronin": {ts.listAssets(), ts.insertAssets(), ts.addFinding(), ts.listFindings(), ts.listCompanies()},
+		"ronin": append(
+			[]actool.CoreTool{ts.listAssets(), ts.insertAssets(), ts.addFinding(), ts.listFindings(), ts.listCompanies()},
+			exploitTools...,
+		),
 	}
 }
 

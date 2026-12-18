@@ -161,11 +161,38 @@ function ToolEditor({
   const [enabled, setEnabled] = React.useState(tool.enabled);
   const [rows, setRows] = React.useState<ParamRow[]>(() => toRows(tool.schema));
   const [saving, setSaving] = React.useState(false);
+  const [checkingUpdate, setCheckingUpdate] = React.useState(false);
+  const [updateResult, setUpdateResult] = React.useState<{
+    tool: string;
+    current_version: string;
+    latest_version: string;
+    update_available: boolean;
+    install_path: string;
+    message: string;
+  } | null>(null);
 
   const setRow = (i: number, patch: Partial<ParamRow>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const toggleAgent = (k: string) =>
     setBound((b) => (b.includes(k) ? b.filter((x) => x !== k) : [...b, k]));
+
+  async function checkUpdate() {
+    setCheckingUpdate(true);
+    setUpdateResult(null);
+    try {
+      const result = await api.checkToolUpdate(tool.key);
+      setUpdateResult(result);
+      if (result.update_available) {
+        toast.success(`${result.tool}: Update available ${result.current_version} → ${result.latest_version}`);
+      } else {
+        toast.info(`${result.tool}: ${result.message}`);
+      }
+    } catch (e) {
+      toast.error("Update check failed: " + (e as Error).message);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -230,6 +257,60 @@ function ToolEditor({
             </Label>
           </div>
         </div>
+
+        {/* version info & update check for exploit tools */}
+        {(tool.current_version || tool.latest_version || tool.update_available !== undefined) && (
+          <div className="grid gap-2 rounded-md border bg-muted/50 p-3">
+            <Label className="text-muted-foreground text-xs font-medium">Version info</Label>
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              {tool.current_version && (
+                <span className="font-mono">
+                  Current: <span className="font-medium">{tool.current_version}</span>
+                </span>
+              )}
+              {tool.latest_version && (
+                <span className="font-mono">
+                  Latest: <span className={tool.update_available ? "text-green-600 font-medium" : "font-medium"}>{tool.latest_version}</span>
+                </span>
+              )}
+              {tool.update_available && (
+                <Badge variant="default" className="bg-green-500/15 text-green-600 border-green-500/30">
+                  Update available
+                </Badge>
+              )}
+              {!tool.update_available && tool.current_version && tool.latest_version && (
+                <Badge variant="secondary">Up to date</Badge>
+              )}
+              {tool.last_update_check && (
+                <span className="text-muted-foreground">
+                  Last checked: {new Date(tool.last_update_check).toLocaleString()}
+                </span>
+              )}
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={checkUpdate}
+              disabled={checkingUpdate}
+              className="ml-auto"
+            >
+              {checkingUpdate ? (
+                <>
+                  <svg className="mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  Checking…
+                </>
+              ) : (
+                <>
+                  <RotateCcwIcon className="mr-2 h-4 w-4" />
+                  Check for updates
+                </>
+              )}
+            </Button>
+          </div>
+        )}
 
         {/* description */}
         <div className="grid gap-1.5">

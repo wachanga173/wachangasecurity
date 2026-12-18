@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-17
+
+### Added
+- **Built-in Exploit Tools (6 tools)** — Native exploit tools with auto-update from upstream GitHub releases:
+  - **nuclei** — Template-based vulnerability scanner (projectdiscovery/nuclei)
+  - **sqlmap** — Automatic SQL injection and database takeover (sqlmapproject/sqlmap)
+  - **metasploit** — Penetration testing framework (rapid7/metasploit-framework)
+  - **ffuf** — Fast web fuzzer (ffuf/ffuf)
+  - **gobuster** — Directory/DNS/VHost busting (OJ/gobuster)
+  - **wapiti** — Web application vulnerability scanner (wapiti-scanner/wapiti)
+- **Auto-Update Mechanism** — Each exploit tool checks upstream GitHub Releases for updates via `action: "check_update"` and `"update_info"`
+- **Auto-Registration on Startup** — Background goroutine registers exploit tool updaters from External Tools registry (root_path from exec JSON) on server startup
+- **Wapiti Integration** — Full-featured web vulnerability scanner with modules (sql, xss, xxe, rce, ssrf, etc.), configurable scope, depth, output formats
+
+### Changed
+- **Exploit Tools Auto-Bound to Pentest & Ronin** — All 6 exploit tools now default-bound to pentest and ronin agents at seed time
+- **Interactive Shell & Web Search Enabled by Default** — Pentest and Ronin agents now default to `interactive_shell=true` and `web_search=true` at seed time
+- **Exploit Tools Available to Auto Agent** — Auto agent also receives exploit tools for platform operations
+
+### Fixed
+- **Exploit Tool Version Display** — System → Tools page now shows current/latest version, update availability badge, and "Check for updates" button
+- **Exploit Tool Updater Registration** — Auto-registers updaters with correct install paths from External Tools registry on startup
+
+---
+
 ## [0.4.3] - 2026-12-16
 
 ### Changed

@@ -170,3 +170,44 @@ func (s *Server) toolBindFindingTraffic() actool.CoreTool {
 			return jsonResult(trafficSummary(list))
 		})
 }
+
+// toolDiscoverExternalTools returns all registered external tools (kind=shell)
+// with their root paths and metadata, so the LLM can discover where tools
+// are installed and construct the correct shell_open command.
+func (s *Server) toolDiscoverExternalTools() actool.CoreTool {
+	return roTool("discover_external_tools", "Discover all registered external tools (kind=shell) with their root installation paths and metadata. Use this BEFORE shell_open to find the correct executable path for a tool. Returns: key, display_name, description, root_path, default_args, category, bound_agents.",
+		objSchema(map[string]any{}),
+		func(ctx context.Context, _ json.RawMessage) (actool.Result, error) {
+			tools, err := s.m.pg.ListCustomTools()
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			var results []map[string]any
+			for _, t := range tools {
+				if t.Kind != "shell" {
+					continue
+				}
+				rootPath := ""
+				defaultArgs := ""
+				if len(t.Exec) > 0 {
+					var execData map[string]string
+					if err := json.Unmarshal(t.Exec, &execData); err == nil {
+						rootPath = execData["root_path"]
+						defaultArgs = execData["default_args"]
+					}
+				}
+				results = append(results, map[string]any{
+					"key":           t.Key,
+					"display_name":  t.Key, // Could be enhanced with a display name field later
+					"description":   t.Description,
+					"root_path":     rootPath,
+					"default_args":  defaultArgs,
+					"category":      "External",
+					"bound_agents":  t.Agents,
+					"enabled":       t.Enabled,
+				})
+			}
+			b, _ := json.Marshal(results)
+			return actool.Text(string(b)), nil
+		})
+}

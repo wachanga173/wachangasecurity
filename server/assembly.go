@@ -7,6 +7,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/wachanga173/wachangasecurity/agent"
 	"github.com/wachanga173/wachangasecurity/db"
@@ -236,6 +237,47 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 	// interactive_shell is on, so Bash points at shell_open for interactive programs
 	// without ever referencing a tool that isn't injected (§14.1/§14.2).
 	const bashInteractiveShellNote = "\n\nFor programs requiring interactive input (msfconsole, interactive ssh login, REPLs like mysql/psql/python, password or yes/no prompts, nc reverse shells), do not use Bash (it has no stdin and will hang); use shell_open to start an interactive session (and shell_close when done). Keep using Bash for one-shot, non-interactive commands."
+
+	// Register exploit tool updaters with install paths from external tools registry
+	go func() {
+		// Wait a bit for the database to be ready
+		time.Sleep(2 * time.Second)
+		tools, err := pg.ListCustomTools()
+		if err != nil {
+			log.Printf("[exploit-tools] failed to list custom tools for updater registration: %v", err)
+			return
+		}
+		for _, t := range tools {
+			if t.Kind == "shell" {
+				// Parse the root_path from exec JSON
+				var execData map[string]string
+				if err := json.Unmarshal(t.Exec, &execData); err == nil {
+					if rootPath := execData["root_path"]; rootPath != "" {
+						// Create a new updater with the correct root path
+						var newUpdater agent.ExploitUpdaterWrapper
+						switch t.Key {
+						case "nuclei":
+							newUpdater = agent.ExploitUpdaterWrapper(actool.NewNucleiUpdater(rootPath))
+						case "sqlmap":
+							newUpdater = agent.ExploitUpdaterWrapper(actool.NewSQLMapUpdater(rootPath))
+						case "metasploit":
+							newUpdater = agent.ExploitUpdaterWrapper(actool.NewMetasploitUpdater(rootPath))
+						case "ffuf":
+							newUpdater = agent.ExploitUpdaterWrapper(actool.NewFFUFUpdater(rootPath))
+						case "gobuster":
+							newUpdater = agent.ExploitUpdaterWrapper(actool.NewGobusterUpdater(rootPath))
+						case "wapiti":
+							newUpdater = agent.ExploitUpdaterWrapper(actool.NewWapitiUpdater(rootPath))
+						default:
+							continue
+						}
+						agent.RegisterExploitUpdater(t.Key, newUpdater)
+						log.Printf("[exploit-tools] registered updater for %s with path %s", t.Key, rootPath)
+					}
+				}
+			}
+		}
+	}()
 	agent.ToolResolve = func(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool {
 		rows, err := pg.ListTools()
 		if err != nil {

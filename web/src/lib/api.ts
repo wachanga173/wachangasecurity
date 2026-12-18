@@ -1106,6 +1106,14 @@ export const api = {
   saveTool: (key: string, patch: Pick<Tool, "description" | "schema" | "agents" | "enabled">) =>
     put<{ ok: boolean }>(`/tools/${key}`, patch),
   resetTool: (key: string) => post<{ ok: boolean }>(`/tools/${key}/reset`, {}),
+  checkToolUpdate: (key: string) => post<{
+    tool: string;
+    current_version: string;
+    latest_version: string;
+    update_available: boolean;
+    install_path: string;
+    message: string;
+  }>(`/tools/${key}/check-update`, {}),
   // custom tools
   createCustomTool: (
     t: Pick<Tool, "key" | "description" | "schema" | "agents" | "enabled" | "kind" | "exec" | "deferred">,

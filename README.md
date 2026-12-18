@@ -36,6 +36,8 @@ flowchart TB
     PL["planner Rulemaker (sole intent generator)"]
     WK["worker Executor ×N"]
     MA["mainagent Human-in-the-loop"]
+    PT["pentest Standalone Pentest Agent"]
+    RN["ronin Masterless Operative"]
   end
   subgraph DB["PostgreSQL"]
     AGRAPH["Asset Graph　assets / companies / task_scope"]
@@ -46,6 +48,7 @@ flowchart TB
     GUARD["guard / intercept　Tool Approval Gate"]
     ENR["enrich　DNS / HTTP Async Completion"]
     EXT["MCP · skills · memory · report"]
+    EXP["Exploit Tools (nuclei, sqlmap, msf, ffuf, gobuster, wapiti)"]
   end
 
   UI -->|HTTP| API
@@ -54,16 +57,22 @@ flowchart TB
   ENG --> WK
   API --> MA
   API --> GO
+  API --> PT
+  API --> RN
   PL --> DB
   WK --> DB
   MA --> DB
   GO --> DB
+  PT --> DB
+  RN --> DB
   WK -->|"Bash / HTTP Full Audit Trail"| PROXY
   WK --> GUARD
   WK --> ENR
-  PL -.-> EXT
-  WK -.-> EXT
+  PT -.-> EXP
+  RN -.-> EXP
   MA -.-> EXT
+  WK -.-> EXT
+  GO -.-> EXT
 ```
 
 ## Installation
@@ -147,6 +156,44 @@ server {
 ```
 
 > Only set `NEXT_PUBLIC_SSE_BASE` at **build time** if SSE needs to go through a different origin than the page (e.g. independent subdomain) — this variable is baked into the static package at `next build` time, setting it at container runtime has no effect.
+
+## Built-in Exploit Tools (v0.4.4+)
+
+WACHANGA includes **6 native exploit tools** with auto-update from upstream GitHub releases. All tools are **auto-bound to `pentest` and `ronin` agents** at seed time, and available to the `auto` agent.
+
+| Tool | Purpose | Upstream Source | Auto-Update |
+|------|---------|-----------------|-------------|
+| **nuclei** | Template-based vulnerability scanner | projectdiscovery/nuclei | ✅ GitHub Releases |
+| **sqlmap** | Automatic SQL injection & DB takeover | sqlmapproject/sqlmap | ✅ GitHub Releases |
+| **metasploit** | Exploitation framework | rapid7/metasploit-framework | ✅ GitHub Releases |
+| **ffuf** | Fast web fuzzer | ffuf/ffuf | ✅ GitHub Releases |
+| **gobuster** | Directory/DNS/VHost busting | OJ/gobuster | ✅ GitHub Releases |
+| **wapiti** | Web application vulnerability scanner | wapiti-scanner/wapiti | ✅ GitHub Releases |
+
+### Exploit Tool Features
+- **Auto-Update Mechanism**: Each tool checks upstream GitHub Releases via `action: "check_update"` and `"update_info"`
+- **Auto-Registration on Startup**: Background goroutine registers exploit tool updaters from External Tools registry (`root_path` from exec JSON) on server startup
+- **Version Display**: System → Tools page shows current/latest version, update availability badge, and "Check for updates" button
+- **Auto-Registration of Updaters**: Registers exploit tool updaters with correct install paths from External Tools registry on startup
+
+### Default Agent Configuration (Seed Time)
+| Agent | Interactive Shell | Web Search | Exploit Tools Bound |
+|-------|-------------------|------------|---------------------|
+| **pentest** | ✅ | ✅ | All 6 |
+| **ronin** | ✅ | ✅ | All 6 |
+| **auto** | ❌ | ❌ | All 6 (platform ops) |
+| **mainagent** | ❌ | ❌ | Core tools |
+| **planner** | ❌ | ❌ | Core tools |
+| **worker** | ❌ | ❌ | Core tools |
+
+### Usage Examples
+```bash
+# In pentest/ronin conversation:
+nuclei action="check_update"          # Check for updates
+wapiti url="https://target.com" action="scan"  # Run Wapiti scan
+sqlmap url="https://target.com?id=1" action="scan"  # SQLi scan
+ffuf url="https://target.com/FUZZ" wordlist="/path/list.txt" action="fuzz"
+```
 
 ## Development
 

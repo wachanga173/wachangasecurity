@@ -1264,6 +1264,11 @@ export interface Tool {
   exec?: Record<string, any>; // custom tool execution spec (kind!=builtin)
   deferred?: boolean; // deferred schema (SearchExtraTools/ExecuteExtraTool)
   calls?: number; // persistent runtime invocation count (older APIs may omit it)
+  // Version info for exploit tools that support upstream updates
+  current_version?: string; // current installed version
+  latest_version?: string; // latest available version
+  update_available?: boolean; // whether an update is available
+  last_update_check?: string; // last time update was checked (ISO timestamp)
 }
 
 // External tool scan result (from /external-tools/scan)
