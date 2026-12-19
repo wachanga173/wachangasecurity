@@ -349,8 +349,8 @@ export default function ExternalToolsPage() {
   async function loadRegistered() {
     try {
       const tools = await api.tools();
-      // Include kind=shell external tools and built-in exploit tools with a configured root_path
-      const shellTools = tools.filter((t) => t.kind === "shell" || Boolean(t.exec?.root_path));
+      // Filter for shell kind tools (external tools)
+      const shellTools = tools.filter((t) => t.kind === "shell");
       setRegistered(shellTools.map((t) => ({
         id: parseInt(t.key.replace(/\D/g, "") || "0"),
         key: t.key,

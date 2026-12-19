@@ -311,13 +311,10 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 		}
 		var shellHints []string
 		for _, row := range rows {
-			if !row.Enabled || !contains(row.Agents, agentKey) {
+			if row.Kind != "shell" || !row.Enabled || !contains(row.Agents, agentKey) {
 				continue
 			}
 			rootPath, defaultArgs := parseShellToolExec(row.Exec)
-			if row.Kind != "shell" && !(isBuiltinExploitKey(row.Key) && rootPath != "") {
-				continue
-			}
 			hint := "- " + row.Key + ": " + row.Description
 			var details []string
 			if rootPath != "" {

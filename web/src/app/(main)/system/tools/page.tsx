@@ -41,7 +41,7 @@ import type { Agent, Tool } from "@/lib/types";
 // but only usable when capture is on. Keep in sync with traffic.SeedToolMetas.
 const TRAFFIC_TOOL_KEYS = new Set(["traffic_search", "traffic_get"]);
 
-// Built-in exploit tools that resolve executables from exec.root_path (or PATH)
+// Built-in exploit tools auto-install/resolve without user-configured paths
 // and support upstream version checks.
 const EXPLOIT_TOOL_KEYS = new Set(["nuclei", "sqlmap", "metasploit", "ffuf", "gobuster", "wapiti"]);
 
@@ -164,13 +164,13 @@ function ToolEditor({
   const [description, setDescription] = React.useState(tool.description);
   const [bound, setBound] = React.useState<string[]>(tool.agents);
   const [enabled, setEnabled] = React.useState(tool.enabled);
-  const [rootPath, setRootPath] = React.useState(String(tool.exec?.root_path ?? ""));
-  const [defaultArgs, setDefaultArgs] = React.useState(String(tool.exec?.default_args ?? ""));
   const [rows, setRows] = React.useState<ParamRow[]>(() => toRows(tool.schema));
   const [saving, setSaving] = React.useState(false);
   const [checkingUpdate, setCheckingUpdate] = React.useState(false);
+  const [installing, setInstalling] = React.useState(false);
   const [updateResult, setUpdateResult] = React.useState<{
     tool: string;
+    installed?: boolean;
     current_version: string;
     latest_version: string;
     update_available: boolean;
@@ -201,6 +201,28 @@ function ToolEditor({
     }
   }
 
+  async function installOrUpdate() {
+    setInstalling(true);
+    try {
+      const res = await api.installTool(tool.key);
+      toast.success(res.message);
+      setUpdateResult({
+        tool: res.tool,
+        installed: true,
+        current_version: res.version,
+        latest_version: res.latest_version,
+        update_available: false,
+        install_path: res.executable_path,
+        message: res.message,
+      });
+      onSaved();
+    } catch (e) {
+      toast.error("Install/update failed: " + (e as Error).message);
+    } finally {
+      setInstalling(false);
+    }
+  }
+
   async function save() {
     setSaving(true);
     try {
@@ -209,7 +231,6 @@ function ToolEditor({
         schema: applyRows(tool.schema, rows),
         agents: bound,
         enabled,
-        ...(isExploit ? { exec: { root_path: rootPath.trim(), default_args: defaultArgs.trim() } } : {}),
       });
       toast.success(`Saved tool "${tool.key}"`);
       onSaved();
@@ -266,28 +287,13 @@ function ToolEditor({
           </div>
         </div>
 
-        {/* install path & version info for built-in exploit tools */}
+        {/* managed version & update controls for built-in exploit tools (no path needed) */}
         {isExploit && (
           <div className="grid gap-3 rounded-md border bg-muted/50 p-3">
-            <div className="grid gap-1.5">
-              <Label className="text-muted-foreground text-xs font-medium">Root installation directory (or executable path)</Label>
-              <Input
-                className="font-mono text-xs"
-                placeholder={`e.g. C:\\tools\\${tool.key} or /opt/${tool.key} (leave empty to use PATH)`}
-                value={rootPath}
-                onChange={(e) => setRootPath(e.target.value)}
-              />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-muted-foreground text-xs font-medium">Built-in tool management (auto-installed on first use)</Label>
             </div>
-            <div className="grid gap-1.5">
-              <Label className="text-muted-foreground text-xs font-medium">Default CLI arguments (optional)</Label>
-              <Input
-                className="font-mono text-xs"
-                placeholder="e.g. -q"
-                value={defaultArgs}
-                onChange={(e) => setDefaultArgs(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
               {(updateResult?.current_version || tool.current_version) && (
                 <span className="font-mono text-xs">
                   Current: <span className="font-medium">{updateResult?.current_version || tool.current_version}</span>
@@ -303,7 +309,7 @@ function ToolEditor({
                   Update available
                 </Badge>
               )}
-              {!(updateResult?.update_available ?? tool.update_available) && (updateResult?.current_version || tool.current_version) && (updateResult?.latest_version || tool.latest_version) && (
+              {!(updateResult?.update_available ?? tool.update_available) && (updateResult?.current_version || tool.current_version) && (updateResult?.current_version || tool.current_version) !== "not installed" && (updateResult?.latest_version || tool.latest_version) && (
                 <Badge variant="secondary">Up to date</Badge>
               )}
               {tool.last_update_check && !updateResult && (
@@ -311,28 +317,27 @@ function ToolEditor({
                   Last checked: {new Date(tool.last_update_check).toLocaleString()}
                 </span>
               )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
                 onClick={checkUpdate}
-                disabled={checkingUpdate}
-                className="ml-auto"
+                disabled={checkingUpdate || installing}
               >
-                {checkingUpdate ? (
-                  <>
-                    <svg className="mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                    </svg>
-                    Checking…
-                  </>
-                ) : (
-                  <>
-                    <RotateCcwIcon className="mr-2 h-4 w-4" />
-                    Check for updates
-                  </>
-                )}
+                <RotateCcwIcon className="mr-1.5 h-3.5 w-3.5" />
+                {checkingUpdate ? "Checking…" : "Check for updates"}
               </Button>
+              {tool.key !== "metasploit" && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={installOrUpdate}
+                  disabled={checkingUpdate || installing}
+                >
+                  {installing ? "Installing…" : (updateResult?.current_version || tool.current_version) === "not installed" || !(updateResult?.current_version || tool.current_version) ? "Install now" : "Update now"}
+                </Button>
+              )}
             </div>
           </div>
         )}

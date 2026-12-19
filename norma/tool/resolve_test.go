@@ -3,6 +3,7 @@ package tool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -154,5 +155,75 @@ func TestExploitToolsCheckUpdateSchemaAllowsNoTarget(t *testing.T) {
 		if err := ValidateInput(tl.InputSchema(), in); err != nil {
 			t.Errorf("%s check_update failed schema validation: %v", tl.Name(), err)
 		}
+	}
+}
+
+func TestResolveExecutableFromManagedToolsDirWithoutPath(t *testing.T) {
+	managed := t.TempDir()
+	prev := ManagedToolsDir()
+	SetManagedToolsDir(managed)
+	t.Cleanup(func() { SetManagedToolsDir(prev) })
+
+	toolDir := filepath.Join(managed, "nuclei")
+	if err := os.MkdirAll(toolDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binName := "nuclei"
+	if runtime.GOOS == "windows" {
+		binName = "nuclei.exe"
+	}
+	want := filepath.Join(toolDir, binName)
+	if err := os.WriteFile(want, []byte("bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := ResolveExecutable("nuclei", "", "")
+	if err != nil {
+		t.Fatalf("ResolveExecutable failed: %v", err)
+	}
+	if res.ExecutablePath != want {
+		t.Fatalf("ExecutablePath = %q, want %q", res.ExecutablePath, want)
+	}
+}
+
+func TestExtractSemverSupportsTwoAndThreePartTags(t *testing.T) {
+	if got := extractSemver("v3.11.1"); got != "3.11.1" {
+		t.Fatalf("got %q, want 3.11.1", got)
+	}
+	if got := extractSemver("1.10"); got != "1.10" {
+		t.Fatalf("got %q, want 1.10", got)
+	}
+}
+
+type stubExploitUpdater struct {
+	curErr error
+	cur    string
+	latest string
+}
+
+func (s stubExploitUpdater) CheckUpdate(ctx context.Context) (string, string, bool, error) {
+	l, c, a, _, err := CheckExploitUpdate(ctx, s)
+	return l, c, a, err
+}
+func (s stubExploitUpdater) GetCurrentVersion(context.Context) (string, error) {
+	if s.curErr != nil {
+		return "", s.curErr
+	}
+	return s.cur, nil
+}
+func (s stubExploitUpdater) GetLatestVersion(context.Context) (string, error) { return s.latest, nil }
+func (s stubExploitUpdater) GetInstallPath() string                           { return "" }
+func (s stubExploitUpdater) GetToolName() string                              { return "nuclei" }
+
+func TestCheckExploitUpdateWhenNotInstalled(t *testing.T) {
+	latest, current, available, installed, err := CheckExploitUpdate(context.Background(), stubExploitUpdater{
+		curErr: errors.New("not installed"),
+		latest: "3.11.1",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if installed || current != "not installed" || latest != "3.11.1" || !available {
+		t.Fatalf("got installed=%v current=%q latest=%q available=%v", installed, current, latest, available)
 	}
 }

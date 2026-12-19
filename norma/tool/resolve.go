@@ -17,9 +17,31 @@ import (
 func PTYSupported() bool { return ptySupported() }
 
 var (
-	pythonFinderMu sync.RWMutex
-	pythonFinderFn func() string
+	pythonFinderMu    sync.RWMutex
+	pythonFinderFn    func() string
+	managedToolsMu    sync.RWMutex
+	managedToolsDirFn string
 )
+
+// SetManagedToolsDir sets the directory where WACHANGA stores auto-installed
+// built-in exploit tools (e.g. <dataDir>/tools).
+func SetManagedToolsDir(dir string) {
+	managedToolsMu.Lock()
+	managedToolsDirFn = strings.TrimSpace(dir)
+	managedToolsMu.Unlock()
+}
+
+// ManagedToolsDir returns the configured managed tools directory, falling back
+// to <os.TempDir>/wachanga-tools when unset.
+func ManagedToolsDir() string {
+	managedToolsMu.RLock()
+	d := managedToolsDirFn
+	managedToolsMu.RUnlock()
+	if d != "" {
+		return d
+	}
+	return filepath.Join(os.TempDir(), "wachanga-tools")
+}
 
 // SetPythonFinder registers a host callback that returns the configured Python
 // interpreter path (e.g. from DB settings). Empty return falls back to PATH.
@@ -98,7 +120,17 @@ func ResolveExecutable(toolKey, rootOrExePath, pythonOverride string) (ResolvedE
 	py := strings.TrimSpace(pythonOverride)
 
 	if raw == "" {
-		// Fallback to PATH lookup for each alias.
+		// 1. Check managed built-in tools directory (<dataDir>/tools/<key>).
+		if baseDir := ManagedToolsDir(); baseDir != "" {
+			for _, candidateDir := range managedDirsForKey(baseDir, key) {
+				if info, err := os.Stat(candidateDir); err == nil && info.IsDir() {
+					if res, rErr := resolveFromDir(key, candidateDir, py); rErr == nil {
+						return res, nil
+					}
+				}
+			}
+		}
+		// 2. Fallback to PATH lookup for each alias.
 		for _, base := range baseNamesForKey(key) {
 			for _, name := range pathLookupNames(base) {
 				if p, err := exec.LookPath(name); err == nil {
@@ -106,7 +138,15 @@ func ResolveExecutable(toolKey, rootOrExePath, pythonOverride string) (ResolvedE
 				}
 			}
 		}
-		return ResolvedExec{}, fmt.Errorf("no root_path configured and %q was not found in PATH", toolKey)
+		// 3. Check standard OS install directories (no manual root_path needed).
+		for _, dir := range defaultInstallDirs(key) {
+			if info, err := os.Stat(dir); err == nil && info.IsDir() {
+				if res, rErr := resolveFromDir(key, dir, py); rErr == nil {
+					return res, nil
+				}
+			}
+		}
+		return ResolvedExec{}, fmt.Errorf("%q is not installed in managed tools, PATH, or standard directories", toolKey)
 	}
 
 	cleaned := filepath.Clean(raw)
@@ -120,16 +160,22 @@ func ResolveExecutable(toolKey, rootOrExePath, pythonOverride string) (ResolvedE
 		return finalizeResolved(filepath.Dir(cleaned), cleaned, nil, py), nil
 	}
 
+	return resolveFromDir(key, cleaned, py)
+}
+
+func resolveFromDir(key, cleaned, py string) (ResolvedExec, error) {
 	// Directory supplied: search for matching executable/script inside root.
 	bases := baseNamesForKey(key)
 	wantNames := candidateFileNames(bases)
 
-	// 1. Priority directories: root itself, then common bin/script subdirs.
+	// 1. Priority directories: root itself, then common bin/script/venv subdirs.
 	priorityDirs := []string{
 		cleaned,
 		filepath.Join(cleaned, "bin"),
 		filepath.Join(cleaned, "Scripts"),
 		filepath.Join(cleaned, "scripts"),
+		filepath.Join(cleaned, "venv", "Scripts"),
+		filepath.Join(cleaned, "venv", "bin"),
 		filepath.Join(cleaned, "cmd"),
 		filepath.Join(cleaned, "dist"),
 		filepath.Join(cleaned, "build"),
@@ -197,7 +243,42 @@ func ResolveExecutable(toolKey, rootOrExePath, pythonOverride string) (ResolvedE
 	return ResolvedExec{
 		RootPath:   cleaned,
 		Candidates: walkCandidates,
-	}, fmt.Errorf("could not resolve %q executable under %q", toolKey, cleaned)
+	}, fmt.Errorf("could not resolve %q executable under %q", key, cleaned)
+}
+
+func managedDirsForKey(baseDir, key string) []string {
+	dirs := []string{filepath.Join(baseDir, key)}
+	if key == "metasploit" {
+		dirs = append(dirs, filepath.Join(baseDir, "msfconsole"))
+	}
+	return dirs
+}
+
+func defaultInstallDirs(key string) []string {
+	home, _ := os.UserHomeDir()
+	var dirs []string
+	if runtime.GOOS == "windows" {
+		switch key {
+		case "metasploit", "msfconsole":
+			dirs = append(dirs, `C:\metasploit-framework`, `C:\metasploit-framework\bin`)
+		case "nmap":
+			dirs = append(dirs, `C:\Program Files\Nmap`, `C:\Program Files (x86)\Nmap`)
+		}
+		if home != "" {
+			dirs = append(dirs, filepath.Join(home, "go", "bin"))
+		}
+		dirs = append(dirs, filepath.Join(`C:\tools`, key))
+		return dirs
+	}
+	switch key {
+	case "metasploit", "msfconsole":
+		dirs = append(dirs, "/opt/metasploit-framework", "/usr/share/metasploit-framework")
+	}
+	if home != "" {
+		dirs = append(dirs, filepath.Join(home, "go", "bin"), filepath.Join(home, ".local", "bin"))
+	}
+	dirs = append(dirs, filepath.Join("/opt", key), "/usr/local/bin", "/usr/bin")
+	return dirs
 }
 
 func baseNamesForKey(key string) []string {

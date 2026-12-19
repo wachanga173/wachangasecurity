@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-19
+
+### Added
+- **Zero-Config Managed Auto-Install for Built-in Exploit Tools** — Added `norma/tool/exploit_install.go` and `SetManagedToolsDir` (`<dataDir>/tools/<key>`): built-in exploit tools (`nuclei`, `ffuf`, `gobuster`, `sqlmap`, `wapiti`) now auto-download and install into WACHANGA's managed tools directory on first use or via `action: "install"` / `"update"` (or **Install now** / **Update now** in **System → Tools**), with no `root_path` required from the user.
+- **Standard OS Path Discovery** — `ResolveExecutable` checks `<ManagedToolsDir>/<key>`, `PATH`, and common OS install directories (e.g. `C:\metasploit-framework`, `/opt/metasploit-framework`, `~/go/bin`) automatically.
+- **Managed Tool Install Endpoint** — Added `POST /api/tools/{key}/install` for one-click install/update from **System → Tools**.
+
+### Fixed
+- **Built-in Tools Have No Path Requirement** — Removed the `root_path` / `default_args` input fields from the 6 built-in exploit tools in **System → Tools** and kept External Tools focused on `kind=shell` custom tools.
+- **`check_update` / `update_info` When Not Yet Installed** — Added `CheckExploitUpdate` so checking updates for an uninstalled built-in tool reports `installed: false, current_version: "not installed"` and the latest upstream version instead of failing; fixed `SQLMapUpdater` version parsing for 2-part versions (`1.10`) and `MetasploitUpdater` upstream version lookup (`version.rb`).
+
 ## [0.4.7] - 2026-12-19
 
 ### Fixed

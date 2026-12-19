@@ -27,6 +27,7 @@ import (
 	"github.com/wachanga173/wachangasecurity/db"
 	"wachanga/norma/llm"
 	"wachanga/norma/skill"
+	actool "wachanga/norma/tool"
 )
 
 // validSkillName checks the agentskills.io name constraints, widened so a skill can
@@ -792,9 +793,9 @@ func (s *Server) pgCheckToolUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check for updates
+	// Check for updates (tolerates not-yet-installed built-in tools)
 	ctx := r.Context()
-	latest, current, available, err := updater.CheckUpdate(ctx)
+	latest, current, available, installed, err := actool.CheckExploitUpdate(ctx, updater)
 	if err != nil {
 		writeErr(w, 500, fmt.Sprintf("update check failed: %v", err))
 		return
@@ -805,13 +806,24 @@ func (s *Server) pgCheckToolUpdate(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[tools] failed to update version info for %s: %v", key, err)
 	}
 
+	installPath := updater.GetInstallPath()
+	if installPath == "" {
+		if res, rErr := actool.ResolveExecutable(key, "", ""); rErr == nil {
+			installPath = res.ExecutablePath
+		}
+	}
+
 	result := map[string]any{
-		"tool":              updater.GetToolName(),
-		"current_version":   current,
-		"latest_version":    latest,
-		"update_available":  available,
-		"install_path":      updater.GetInstallPath(),
+		"tool":             updater.GetToolName(),
+		"installed":        installed,
+		"current_version":  current,
+		"latest_version":   latest,
+		"update_available": available,
+		"install_path":     installPath,
 		"message": func() string {
+			if !installed {
+				return fmt.Sprintf("Not installed yet (latest: %s)", latest)
+			}
 			if available {
 				return fmt.Sprintf("Update available: %s -> %s", current, latest)
 			}
@@ -819,6 +831,52 @@ func (s *Server) pgCheckToolUpdate(w http.ResponseWriter, r *http.Request) {
 		}(),
 	}
 	writeJSON(w, 200, result)
+}
+
+// pgInstallTool downloads and installs (or updates) a built-in exploit tool
+// into WACHANGA's managed tools directory with no user-configured path needed.
+func (s *Server) pgInstallTool(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	key := r.PathValue("key")
+	tool, err := pg.GetTool(key)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if tool == nil {
+		writeErr(w, 404, "tool not found: "+key)
+		return
+	}
+	if !isBuiltinExploitKey(key) {
+		writeErr(w, 400, "this tool does not support managed installation")
+		return
+	}
+
+	ver, err := actool.InstallOrUpdateExploitTool(r.Context(), key)
+	if err != nil {
+		writeErr(w, 500, fmt.Sprintf("install failed: %v", err))
+		return
+	}
+	updater, _ := agent.GetExploitUpdater(key)
+	latest, current, available, _, _ := actool.CheckExploitUpdate(r.Context(), updater)
+	if current == "" || current == "not installed" {
+		current = ver
+	}
+	if latest == "" {
+		latest = current
+	}
+	_ = pg.UpdateToolVersion(key, current, latest, available)
+	res, _ := actool.ResolveExecutable(key, "", "")
+	writeJSON(w, 200, map[string]any{
+		"tool":            key,
+		"version":         current,
+		"latest_version":  latest,
+		"executable_path": res.ExecutablePath,
+		"message":         fmt.Sprintf("Installed %s (%s)", key, current),
+	})
 }
 
 // pgUpdateTool saves the page-editable fields of a built-in tool: description,
@@ -845,7 +903,6 @@ func (s *Server) pgUpdateTool(w http.ResponseWriter, r *http.Request) {
 		Schema      json.RawMessage `json:"schema"`
 		Agents      []string        `json:"agents"`
 		Enabled     bool            `json:"enabled"`
-		Exec        json.RawMessage `json:"exec"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeErr(w, 400, err.Error())
@@ -855,14 +912,6 @@ func (s *Server) pgUpdateTool(w http.ResponseWriter, r *http.Request) {
 	if err := pg.UpdateTool(key, body.Description, body.Schema, agents, body.Enabled); err != nil {
 		writeErr(w, 500, err.Error())
 		return
-	}
-	if len(body.Exec) > 0 && isBuiltinExploitKey(key) {
-		if err := pg.UpdateToolExec(key, body.Exec); err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		rootPath, _ := parseShellToolExec(body.Exec)
-		registerExploitUpdater(key, rootPath)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }

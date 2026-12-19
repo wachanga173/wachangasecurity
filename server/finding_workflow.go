@@ -176,10 +176,10 @@ func (s *Server) toolBindFindingTraffic() actool.CoreTool {
 // and built-in exploit tools with configured root_path, together with resolved
 // executable paths and exact shell command prefixes for the current platform.
 func (s *Server) toolDiscoverExternalTools() actool.CoreTool {
-	return roTool("discover_external_tools", "Discover all registered external and exploit tools with their root_path, resolved executable_path, and ready-to-use command_prefix for Bash (or shell_open when pty_supported is true). Use this before invoking external CLI tools when exact paths are needed.",
+	return roTool("discover_external_tools", "Discover user-registered external CLI tools (kind=shell) with their root_path, resolved executable_path, and ready-to-use command_prefix for Bash. Note: the 6 built-in exploit tools (nuclei, sqlmap, metasploit, ffuf, gobuster, wapiti) are already available as direct tools and auto-install without needing external-tool registration.",
 		objSchema(map[string]any{}),
 		func(ctx context.Context, _ json.RawMessage) (actool.Result, error) {
-			tools, err := s.m.pg.ListTools()
+			tools, err := s.m.pg.ListCustomTools()
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
@@ -187,10 +187,10 @@ func (s *Server) toolDiscoverExternalTools() actool.CoreTool {
 			ptyOK := actool.PTYSupported()
 			results := make([]map[string]any, 0)
 			for _, t := range tools {
-				rootPath, defaultArgs := parseShellToolExec(t.Exec)
-				if t.Kind != "shell" && rootPath == "" {
+				if t.Kind != "shell" {
 					continue
 				}
+				rootPath, defaultArgs := parseShellToolExec(t.Exec)
 				resolved, resErr := actool.ResolveExecutable(t.Key, rootPath, py)
 				entry := map[string]any{
 					"key":             t.Key,

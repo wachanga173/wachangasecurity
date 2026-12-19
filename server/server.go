@@ -219,6 +219,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 			return a.TaskTimeoutWrapupMaxTurns, true
 		}
 		wireAgentAugment(m.pg, s.skillDir, s.hostTools) // wire visible skills/MCP + traffic/orchestration host tools into the agent toolset
+		actool.SetManagedToolsDir(filepath.Join(m.dir, "tools"))
 		domainReg := buildDomainReg(m.Assets())
 		wireTools(m.pg, domainReg) // built-in tool table: filter per agent + override description/schema + inject defaults
 		seedPrompts(m.pg)          // seed built-in agent default prompt bodies into agent_prompts (only when empty)
@@ -877,7 +878,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/settings/python/detect", s.pgDetectPython)
 	mux.HandleFunc("POST /api/tools/{key}/reset", s.pgResetTool)
 	mux.HandleFunc("POST /api/tools/{key}/check-update", s.pgCheckToolUpdate)
-	// External tools (kind=shell) and exploit tool root_path registration
+	mux.HandleFunc("POST /api/tools/{key}/install", s.pgInstallTool)
+	// External tools (kind=shell) — manual register only
 	mux.HandleFunc("POST /api/external-tools", s.pgCreateExternalTool)
 	mux.HandleFunc("DELETE /api/external-tools/{key}", s.pgDeleteExternalTool)
 	// MCP CRUD
