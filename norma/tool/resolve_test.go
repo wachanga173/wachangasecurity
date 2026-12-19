@@ -139,3 +139,20 @@ func TestExploitToolExecutesResolvedScript(t *testing.T) {
 		t.Fatalf("unexpected output: %s", out)
 	}
 }
+
+func TestExploitToolsCheckUpdateSchemaAllowsNoTarget(t *testing.T) {
+	tools := []CoreTool{
+		NucleiTool(""),
+		SQLMapTool(""),
+		MetasploitTool(""),
+		FFUFTool(""),
+		GobusterTool(""),
+		WapitiTool(""),
+	}
+	in := json.RawMessage(`{"action":"check_update"}`)
+	for _, tl := range tools {
+		if err := ValidateInput(tl.InputSchema(), in); err != nil {
+			t.Errorf("%s check_update failed schema validation: %v", tl.Name(), err)
+		}
+	}
+}

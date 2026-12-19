@@ -526,7 +526,7 @@ func (s *Server) seedOrchestrationTools() {
 // reaches an old DB otherwise. Preserves each tool's agent binding + enabled flag.
 // Bump the flag whenever these tools' schemas/descriptions change in code.
 func (s *Server) refreshBuiltinToolSchemas() {
-	const flag = "tool_schema_refresh_v8_discover_external_tools"
+	const flag = "tool_schema_refresh_v9_exploit_tools"
 	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
 		return
 	}
@@ -548,7 +548,11 @@ func (s *Server) refreshBuiltinToolSchemas() {
 	//   - list_facts: now paginated, with new limit/before/q params; without this, the
 	//     empty schema already seeded in old DBs shows "no params" on the tool management
 	//     page, and the model never sees the descriptions of these params.
-	refreshBuiltin := map[string]bool{"goal_met": true, "insert_assets": true, "list_facts": true}
+	refreshBuiltin := map[string]bool{
+		"goal_met": true, "insert_assets": true, "list_facts": true,
+		"nuclei": true, "sqlmap": true, "metasploit": true,
+		"ffuf": true, "gobuster": true, "wapiti": true,
+	}
 	for _, sd := range agent.BuiltinToolSeeds() {
 		if !refreshBuiltin[sd.Key] {
 			continue

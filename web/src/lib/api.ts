@@ -1103,7 +1103,7 @@ export const api = {
 
   // ---- tools (builtin tool catalog) ----
   tools: () => get<{ tools: Tool[] }>("/tools").then((r) => arr(r.tools)),
-  saveTool: (key: string, patch: Pick<Tool, "description" | "schema" | "agents" | "enabled">) =>
+  saveTool: (key: string, patch: Pick<Tool, "description" | "schema" | "agents" | "enabled" | "exec">) =>
     put<{ ok: boolean }>(`/tools/${key}`, patch),
   resetTool: (key: string) => post<{ ok: boolean }>(`/tools/${key}/reset`, {}),
   checkToolUpdate: (key: string) => post<{

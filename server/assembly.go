@@ -240,7 +240,7 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 	// Wire the configured Python interpreter (DB setting -> PATH) into norma/tool
 	// so .py external/exploit tools (like sqlmap.py) resolve consistently.
 	actool.SetPythonFinder(func() string {
-		if v, ok, _ := pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+		if v, ok, _ := pg.GetSetting(settingPythonInterp); ok && isValidPython(v) {
 			return strings.TrimSpace(v)
 		}
 		return detectPython()
@@ -300,42 +300,47 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 				out = append(out, resolve(inst, row))
 			}
 		}
-		// shell hints: user-defined kind="shell" tools are environment declarations that
-		// tell the model which command-line tools are installed. Resolve root_path to
-		// the exact executable/command prefix at assembly time so the LLM never has to
-		// guess file names or extensions inside the saved root directory.
+		// shell hints: kind="shell" tools and exploit tools with a configured root_path
+		// tell the model which CLI tools are installed and give the exact resolved
+		// executable/command prefix at assembly time.
 		pythonInterp := ""
-		if v, ok, _ := pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+		if v, ok, _ := pg.GetSetting(settingPythonInterp); ok && isValidPython(v) {
 			pythonInterp = strings.TrimSpace(v)
+		} else {
+			pythonInterp = detectPython()
 		}
 		var shellHints []string
 		for _, row := range rows {
-			if row.Kind == "shell" && row.Enabled && contains(row.Agents, agentKey) {
-				rootPath, defaultArgs := parseShellToolExec(row.Exec)
-				hint := "- " + row.Key + ": " + row.Description
-				var details []string
-				if rootPath != "" {
-					details = append(details, "root: "+rootPath)
-					resolved, resErr := actool.ResolveExecutable(row.Key, rootPath, pythonInterp)
-					if resErr == nil && resolved.ExecutablePath != "" {
-						details = append(details, "executable: "+resolved.ExecutablePath)
-						if resolved.CommandPrefix != "" {
-							details = append(details, "invoke: "+resolved.CommandPrefix)
-						}
-					} else if len(resolved.Candidates) > 0 {
-						details = append(details, "candidates: "+strings.Join(resolved.Candidates, ", "))
-					} else if resErr != nil {
-						details = append(details, "resolve error: "+resErr.Error())
-					}
-				}
-				if defaultArgs != "" {
-					details = append(details, "default args: "+defaultArgs)
-				}
-				if len(details) > 0 {
-					hint += " [" + strings.Join(details, " | ") + "]"
-				}
-				shellHints = append(shellHints, hint)
+			if !row.Enabled || !contains(row.Agents, agentKey) {
+				continue
 			}
+			rootPath, defaultArgs := parseShellToolExec(row.Exec)
+			if row.Kind != "shell" && !(isBuiltinExploitKey(row.Key) && rootPath != "") {
+				continue
+			}
+			hint := "- " + row.Key + ": " + row.Description
+			var details []string
+			if rootPath != "" {
+				details = append(details, "root: "+rootPath)
+				resolved, resErr := actool.ResolveExecutable(row.Key, rootPath, pythonInterp)
+				if resErr == nil && resolved.ExecutablePath != "" {
+					details = append(details, "executable: "+resolved.ExecutablePath)
+					if resolved.CommandPrefix != "" {
+						details = append(details, "invoke: "+resolved.CommandPrefix)
+					}
+				} else if len(resolved.Candidates) > 0 {
+					details = append(details, "candidates: "+strings.Join(resolved.Candidates, ", "))
+				} else if resErr != nil {
+					details = append(details, "resolve error: "+resErr.Error())
+				}
+			}
+			if defaultArgs != "" {
+				details = append(details, "default args: "+defaultArgs)
+			}
+			if len(details) > 0 {
+				hint += " [" + strings.Join(details, " | ") + "]"
+			}
+			shellHints = append(shellHints, hint)
 		}
 		if len(shellHints) > 0 {
 			note := "\n\nThe following external tools are installed and can be invoked via Bash using the exact 'invoke' command prefix shown:\n" + strings.Join(shellHints, "\n")

@@ -845,6 +845,7 @@ func (s *Server) pgUpdateTool(w http.ResponseWriter, r *http.Request) {
 		Schema      json.RawMessage `json:"schema"`
 		Agents      []string        `json:"agents"`
 		Enabled     bool            `json:"enabled"`
+		Exec        json.RawMessage `json:"exec"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeErr(w, 400, err.Error())
@@ -854,6 +855,14 @@ func (s *Server) pgUpdateTool(w http.ResponseWriter, r *http.Request) {
 	if err := pg.UpdateTool(key, body.Description, body.Schema, agents, body.Enabled); err != nil {
 		writeErr(w, 500, err.Error())
 		return
+	}
+	if len(body.Exec) > 0 && isBuiltinExploitKey(key) {
+		if err := pg.UpdateToolExec(key, body.Exec); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		rootPath, _ := parseShellToolExec(body.Exec)
+		registerExploitUpdater(key, rootPath)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }

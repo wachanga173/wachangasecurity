@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -182,34 +183,51 @@ func (s *Server) pgTestCustomTool(w http.ResponseWriter, r *http.Request) {
 
 const settingPythonInterp = "python_interpreter"
 
-// detectPython finds a python interpreter absolute path (python3 preferred).
+// detectPython finds a working python interpreter absolute path, ignoring
+// Windows Store App Execution Alias stubs.
 func detectPython() string {
-	for _, c := range []string{"python3", "python"} {
-		if p, err := exec.LookPath(c); err == nil {
+	candidates := []string{"python3", "python"}
+	if runtime.GOOS == "windows" {
+		candidates = []string{"python", "python3", "py"}
+	}
+	for _, c := range candidates {
+		if p, err := exec.LookPath(c); err == nil && isValidPython(p) {
 			return p
 		}
 	}
 	return ""
 }
 
-// pythonInterpreter resolves the interpreter: user-set > stored auto-detect > live
+func isValidPython(bin string) bool {
+	bin = strings.TrimSpace(bin)
+	if bin == "" {
+		return false
+	}
+	if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(bin), `\microsoft\windowsapps\`) {
+		return false
+	}
+	out, err := exec.Command(bin, "--version").CombinedOutput()
+	return err == nil && strings.Contains(strings.ToLower(string(out)), "python")
+}
+
+// pythonInterpreter resolves the interpreter: user-set (when valid) > live
 // detect. "" only when truly none found.
 func (s *Server) pythonInterpreter() string {
-	if v, ok, _ := s.m.pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+	if v, ok, _ := s.m.pg.GetSetting(settingPythonInterp); ok && isValidPython(v) {
 		return strings.TrimSpace(v)
 	}
 	return detectPython()
 }
 
 // seedPythonInterpreter stores the auto-detected interpreter on startup if unset
-// (never clobbers a user-set value).
+// or if the previously stored path is broken (e.g. a WindowsApps Store alias).
 func (s *Server) seedPythonInterpreter() {
-	if v, ok, _ := s.m.pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+	if v, ok, _ := s.m.pg.GetSetting(settingPythonInterp); ok && isValidPython(v) {
 		return
 	}
 	if p := detectPython(); p != "" {
 		_ = s.m.pg.SetSetting(settingPythonInterp, p)
-		log.Printf("[custom-tool] 自动检测到 python 解释器: %s", p)
+		log.Printf("[custom-tool] detected python interpreter: %s", p)
 	}
 }
 

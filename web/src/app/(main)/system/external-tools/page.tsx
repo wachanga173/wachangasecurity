@@ -437,6 +437,20 @@ export default function ExternalToolsPage() {
     setShowToolInfo(tool);
   }
 
+  function openConfigureTool(tool: CommonTool) {
+    const existing = registered.find((r) => r.key === tool.key);
+    setManualKey(tool.key);
+    setManualRootPath(existing?.rootPath ?? "");
+    setManualDesc(existing?.description ?? tool.description);
+    setManualArgs(tool.defaultArgs ?? "");
+    setManualAgents(
+      existing?.agents?.length
+        ? existing.agents
+        : agents.filter((a) => ["pentest", "ronin", "worker"].includes(a.key)).map((a) => a.key),
+    );
+    setShowManual(true);
+  }
+
   const categories = [...new Set(COMMON_TOOLS.map((t) => t.category))].sort();
 
   return (
@@ -520,11 +534,11 @@ export default function ExternalToolsPage() {
             ))}
           </TabsList>
           <TabsContent value="all" className="mt-4">
-            <ToolList tools={COMMON_TOOLS} filterCategory={null} onToolInfo={openToolInfo} />
+            <ToolList tools={COMMON_TOOLS} filterCategory={null} onToolInfo={openToolInfo} onConfigure={openConfigureTool} />
           </TabsContent>
           {categories.map((cat) => (
             <TabsContent key={cat} value={cat} className="mt-4">
-              <ToolList tools={COMMON_TOOLS} filterCategory={cat} onToolInfo={openToolInfo} />
+              <ToolList tools={COMMON_TOOLS} filterCategory={cat} onToolInfo={openToolInfo} onConfigure={openConfigureTool} />
             </TabsContent>
           ))}
         </Tabs>
@@ -631,10 +645,11 @@ export default function ExternalToolsPage() {
   );
 }
 
-function ToolList({ tools, filterCategory, onToolInfo }: {
+function ToolList({ tools, filterCategory, onToolInfo, onConfigure }: {
   tools: readonly typeof COMMON_TOOLS[number][];
   filterCategory: string | null;
   onToolInfo: (tool: typeof COMMON_TOOLS[number]) => void;
+  onConfigure: (tool: typeof COMMON_TOOLS[number]) => void;
 }) {
   const filtered = tools.filter((t) => filterCategory === null || t.category === filterCategory);
   if (filtered.length === 0) {
@@ -660,6 +675,14 @@ function ToolList({ tools, filterCategory, onToolInfo }: {
             </div>
           </div>
           <div className="flex items-center gap-2 sm:ml-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onConfigure(tool)}
+            >
+              <FolderOpenIcon className="mr-1.5 h-3.5 w-3.5" />
+              Configure
+            </Button>
             <Button
               variant="ghost"
               size="icon"

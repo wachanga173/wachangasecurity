@@ -41,6 +41,10 @@ import type { Agent, Tool } from "@/lib/types";
 // but only usable when capture is on. Keep in sync with traffic.SeedToolMetas.
 const TRAFFIC_TOOL_KEYS = new Set(["traffic_search", "traffic_get"]);
 
+// Built-in exploit tools that resolve executables from exec.root_path (or PATH)
+// and support upstream version checks.
+const EXPLOIT_TOOL_KEYS = new Set(["nuclei", "sqlmap", "metasploit", "ffuf", "gobuster", "wapiti"]);
+
 // paramRows flattens schema.properties into an ordered row list for editing.
 // name/type/required are read-only (welded to the Go handler); description/default
 // are editable. Non-scalar params (array/object) can't carry an editable default.
@@ -156,9 +160,12 @@ function ToolEditor({
 }) {
   // traffic tools can't be bound/enabled until the global traffic-capture switch is on.
   const trafficGated = TRAFFIC_TOOL_KEYS.has(tool.key) && !captureOn;
+  const isExploit = EXPLOIT_TOOL_KEYS.has(tool.key);
   const [description, setDescription] = React.useState(tool.description);
   const [bound, setBound] = React.useState<string[]>(tool.agents);
   const [enabled, setEnabled] = React.useState(tool.enabled);
+  const [rootPath, setRootPath] = React.useState(String(tool.exec?.root_path ?? ""));
+  const [defaultArgs, setDefaultArgs] = React.useState(String(tool.exec?.default_args ?? ""));
   const [rows, setRows] = React.useState<ParamRow[]>(() => toRows(tool.schema));
   const [saving, setSaving] = React.useState(false);
   const [checkingUpdate, setCheckingUpdate] = React.useState(false);
@@ -202,6 +209,7 @@ function ToolEditor({
         schema: applyRows(tool.schema, rows),
         agents: bound,
         enabled,
+        ...(isExploit ? { exec: { root_path: rootPath.trim(), default_args: defaultArgs.trim() } } : {}),
       });
       toast.success(`Saved tool "${tool.key}"`);
       onSaved();
@@ -258,57 +266,74 @@ function ToolEditor({
           </div>
         </div>
 
-        {/* version info & update check for exploit tools */}
-        {(tool.current_version || tool.latest_version || tool.update_available !== undefined) && (
-          <div className="grid gap-2 rounded-md border bg-muted/50 p-3">
-            <Label className="text-muted-foreground text-xs font-medium">Version info</Label>
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              {tool.current_version && (
-                <span className="font-mono">
-                  Current: <span className="font-medium">{tool.current_version}</span>
+        {/* install path & version info for built-in exploit tools */}
+        {isExploit && (
+          <div className="grid gap-3 rounded-md border bg-muted/50 p-3">
+            <div className="grid gap-1.5">
+              <Label className="text-muted-foreground text-xs font-medium">Root installation directory (or executable path)</Label>
+              <Input
+                className="font-mono text-xs"
+                placeholder={`e.g. C:\\tools\\${tool.key} or /opt/${tool.key} (leave empty to use PATH)`}
+                value={rootPath}
+                onChange={(e) => setRootPath(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-muted-foreground text-xs font-medium">Default CLI arguments (optional)</Label>
+              <Input
+                className="font-mono text-xs"
+                placeholder="e.g. -q"
+                value={defaultArgs}
+                onChange={(e) => setDefaultArgs(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+              {(updateResult?.current_version || tool.current_version) && (
+                <span className="font-mono text-xs">
+                  Current: <span className="font-medium">{updateResult?.current_version || tool.current_version}</span>
                 </span>
               )}
-              {tool.latest_version && (
-                <span className="font-mono">
-                  Latest: <span className={tool.update_available ? "text-green-600 font-medium" : "font-medium"}>{tool.latest_version}</span>
+              {(updateResult?.latest_version || tool.latest_version) && (
+                <span className="font-mono text-xs">
+                  Latest: <span className={(updateResult?.update_available ?? tool.update_available) ? "text-green-600 font-medium" : "font-medium"}>{updateResult?.latest_version || tool.latest_version}</span>
                 </span>
               )}
-              {tool.update_available && (
+              {(updateResult?.update_available ?? tool.update_available) && (
                 <Badge variant="default" className="bg-green-500/15 text-green-600 border-green-500/30">
                   Update available
                 </Badge>
               )}
-              {!tool.update_available && tool.current_version && tool.latest_version && (
+              {!(updateResult?.update_available ?? tool.update_available) && (updateResult?.current_version || tool.current_version) && (updateResult?.latest_version || tool.latest_version) && (
                 <Badge variant="secondary">Up to date</Badge>
               )}
-              {tool.last_update_check && (
-                <span className="text-muted-foreground">
+              {tool.last_update_check && !updateResult && (
+                <span className="text-muted-foreground text-xs">
                   Last checked: {new Date(tool.last_update_check).toLocaleString()}
                 </span>
               )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={checkUpdate}
+                disabled={checkingUpdate}
+                className="ml-auto"
+              >
+                {checkingUpdate ? (
+                  <>
+                    <svg className="mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    Checking…
+                  </>
+                ) : (
+                  <>
+                    <RotateCcwIcon className="mr-2 h-4 w-4" />
+                    Check for updates
+                  </>
+                )}
+              </Button>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={checkUpdate}
-              disabled={checkingUpdate}
-              className="ml-auto"
-            >
-              {checkingUpdate ? (
-                <>
-                  <svg className="mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
-                  Checking…
-                </>
-              ) : (
-                <>
-                  <RotateCcwIcon className="mr-2 h-4 w-4" />
-                  Check for updates
-                </>
-              )}
-            </Button>
           </div>
         )}
 
@@ -603,6 +628,8 @@ export default function ToolsPage() {
 // ---- Custom tool editor ----
 
 type ExecState = {
+  root_path: string;
+  default_args: string;
   command: string;
   code: string;
   method: string;
@@ -631,7 +658,7 @@ function CustomToolDialog({
   const [description, setDescription] = React.useState("");
   const [kind, setKind] = React.useState<"shell" | "command" | "script" | "http">("shell");
   const [ex, setEx] = React.useState<ExecState>({
-    command: "", code: "", method: "GET", url: "", headers: "", body: "", timeout_ms: "", proxy: "", use_recording_proxy: false,
+    root_path: "", default_args: "", command: "", code: "", method: "GET", url: "", headers: "", body: "", timeout_ms: "", proxy: "", use_recording_proxy: false,
   });
   const [schemaText, setSchemaText] = React.useState("");
   const [bound, setBound] = React.useState<string[]>([]);
@@ -648,7 +675,7 @@ function CustomToolDialog({
     setParamsText(""); setTestResult(null);
     if (edit === "new") {
       setKey(""); setDescription(""); setKind("shell");
-      setEx({ command: "", code: "", method: "GET", url: "", headers: "", body: "", timeout_ms: "", proxy: "", use_recording_proxy: false });
+      setEx({ root_path: "", default_args: "", command: "", code: "", method: "GET", url: "", headers: "", body: "", timeout_ms: "", proxy: "", use_recording_proxy: false });
       setSchemaText(""); setBound([]); setDeferred(false); setEnabled(true);
       return;
     }
@@ -658,6 +685,8 @@ function CustomToolDialog({
     setDescription(t.description);
     setKind((t.kind as "shell" | "command" | "script" | "http") ?? "shell");
     setEx({
+      root_path: String(e.root_path ?? ""),
+      default_args: String(e.default_args ?? ""),
       command: String(e.command ?? ""),
       code: String(e.code ?? ""),
       method: String(e.method ?? "GET"),
@@ -677,7 +706,12 @@ function CustomToolDialog({
   const toggleAgent = (k: string) => setBound((b) => (b.includes(k) ? b.filter((x) => x !== k) : [...b, k]));
 
   function buildExec(): Record<string, unknown> {
-    if (kind === "shell") return {};
+    if (kind === "shell") {
+      const out: Record<string, string> = {};
+      if (ex.root_path.trim()) out.root_path = ex.root_path.trim();
+      if (ex.default_args.trim()) out.default_args = ex.default_args.trim();
+      return out;
+    }
     const t = ex.timeout_ms ? Number(ex.timeout_ms) : undefined;
     if (kind === "command") return { command: ex.command, timeout_ms: t };
     if (kind === "script") return { code: ex.code, timeout_ms: t };
@@ -786,7 +820,19 @@ function CustomToolDialog({
               </SelectContent>
             </Select>
             {kind === "shell" && (
-              <p className="text-muted-foreground text-xs">Good for well-known tools like nmap, sqlmap, and ffuf — the model already knows their usage, so just declare "callable in bash". The name + description are appended to the Bash tool's description.</p>
+              <div className="grid gap-2">
+                <p className="text-muted-foreground text-xs">Good for well-known tools like nmap, sqlmap, and ffuf — enter the root directory so the agent resolves the exact executable at runtime.</p>
+                <div className="grid gap-1.5">
+                  <Label className="text-xs">Root installation directory (optional)</Label>
+                  <Input className="font-mono text-xs" placeholder="e.g. C:\tools\nmap or /usr/bin" value={ex.root_path}
+                    onChange={(e) => setEx({ ...ex, root_path: e.target.value })} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label className="text-xs">Default arguments (optional)</Label>
+                  <Input className="font-mono text-xs" placeholder="e.g. -q" value={ex.default_args}
+                    onChange={(e) => setEx({ ...ex, default_args: e.target.value })} />
+                </div>
+              </div>
             )}
           </div>
 

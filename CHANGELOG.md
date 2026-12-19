@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-19
+
+### Fixed
+- **Exploit Tool `check_update` / `update_info` Schema Validation** — Removed top-level `required` scan parameters from `nuclei`, `sqlmap`, `metasploit`, `ffuf`, `gobuster`, and `wapiti` so `action: "check_update"` and `"update_info"` no longer fail input validation without dummy targets; bumped `refreshBuiltinToolSchemas` to refresh existing DB schemas automatically.
+- **Windows Python Alias Rejection** — Fixed `detectPython()`, `seedPythonInterpreter()`, and `FindPython()` to verify Python executes `--version` and skip broken Windows Store `Microsoft\WindowsApps\python3.exe` aliases, automatically repairing stored broken interpreter paths.
+- **Direct Root Path & Update Configuration in UI** — Added `root_path` / `default_args` editing and always-visible version/update check controls inside **System → Tools** for the 6 built-in exploit tools, fixed `CustomToolDialog` wiping `exec` on `kind=shell` edits, and added quick **Configure** buttons to **System → External Tools** cards.
+
 ## [0.4.6] - 2026-12-18
 
 ### Fixed

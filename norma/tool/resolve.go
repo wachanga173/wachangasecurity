@@ -35,7 +35,7 @@ func FindPython() string {
 	fn := pythonFinderFn
 	pythonFinderMu.RUnlock()
 	if fn != nil {
-		if p := strings.TrimSpace(fn()); p != "" {
+		if p := strings.TrimSpace(fn()); isWorkingPython(p) {
 			return p
 		}
 	}
@@ -44,11 +44,22 @@ func FindPython() string {
 		candidates = []string{"python", "python3", "py"}
 	}
 	for _, c := range candidates {
-		if p, err := exec.LookPath(c); err == nil {
+		if p, err := exec.LookPath(c); err == nil && isWorkingPython(p) {
 			return p
 		}
 	}
 	return ""
+}
+
+func isWorkingPython(bin string) bool {
+	if strings.TrimSpace(bin) == "" {
+		return false
+	}
+	if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(bin), `\microsoft\windowsapps\`) {
+		return false
+	}
+	out, err := exec.Command(bin, "--version").CombinedOutput()
+	return err == nil && strings.Contains(strings.ToLower(string(out)), "python")
 }
 
 // ResolvedExec describes an external or exploit tool resolved from a root
